@@ -6,7 +6,7 @@
  * failing the build. Vite still watches them, so Studio's edits show in
  * `astro dev`.
  */
-// The fields every entry has (see admin/lib/images.mjs). The EXIF fields vary
+// The fields every entry has (see @lusil/studio/pipeline). The EXIF fields vary
 // from file to file, so the rest are loosely typed.
 export type Photo = {
   id: string;

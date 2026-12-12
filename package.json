@@ -8,27 +8,17 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "build": "node admin/build.mjs metadata && astro build",
+    "build": "npm run metadata && astro build",
     "preview": "astro preview",
-    "admin": "node admin/start.mjs",
-    "metadata": "node admin/build.mjs metadata",
-    "process-images": "node admin/build.mjs images",
-    "demo": "node tools/demo.mjs",
-    "setup": "node tools/setup.mjs",
-    "test": "node --test tools/gallery.test.mjs",
-    "check": "astro check"
+    "admin": "lusil-studio",
+    "metadata": "lusil-studio-build metadata",
+    "process-images": "lusil-studio-build images",
+    "setup": "node tools/setup.mjs"
   },
   "dependencies": {
+    "@lusil/studio": "0.1.0",
     "astro": "^7.4.13",
-    "exifr": "^7.1.3",
-    "get-rgba-palette": "^2.0.1",
-    "piexifjs": "^1.0.6",
-    "sharp": "^0.35.5"
-  },
-  "devDependencies": {
-    "@astrojs/check": "^0.9.12",
-    "typescript": "^6.0.3",
-    "wrangler": "^4.169.0"
+    "piexifjs": "^1.0.6"
   },
   "license": "MIT"
 }

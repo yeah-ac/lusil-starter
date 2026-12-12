@@ -59,7 +59,7 @@ const pageTitle = photo.ImageDescription || (photo.date ? `Photo from ${photo.da
 const heroW = photo.ExifImageWidth || 3;
 const heroH = photo.ExifImageHeight || 2;
 const heroRatio = Number((heroW / heroH).toFixed(4));
-// smallWidth/fileWidth come from the image pipeline (admin/lib/images.mjs); older
+// smallWidth/fileWidth come from the image pipeline (@lusil/studio/pipeline); older
 // photos.json files lack them, and the pipeline makes 1200px and 3200px wide files.
 const served = photo as { smallWidth?: number; fileWidth?: number };
 const smallWidth = served.smallWidth || 1200;
