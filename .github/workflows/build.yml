@@ -1,0 +1,97 @@
+# Builds a site from generated sample photos on every pull request and push to
+# main: the same install as Cloudflare Pages (the site's packages only, no
+# Studio), on Linux, from an empty data folder. It catches a build that only
+# works on macOS (case-sensitive file names) or only with this site's data.
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # Code only: the published photos (about 3 GB) aren't needed here.
+          sparse-checkout: |
+            /*
+            !/public/small/
+            !/public/photography/
+          sparse-checkout-cone-mode: false
+          filter: blob:none
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Install the site's packages (as Cloudflare Pages does)
+        run: npm ci --no-audit --no-fund
+
+      - name: Build from sample photos and no existing data
+        run: |
+          rm -f src/data/*.json
+          npm test
+          npm run check
+          node tools/demo.mjs --check
+          node tools/sample-photos.mjs
+          node admin/build.mjs
+          npx astro build
+
+      - name: Check the output
+        run: |
+          set -e
+          test "$(ls dist/photo | wc -l)" -eq 6
+          test ! -e dist/original
+          test -f dist/photo/1-SAMPLE-03/index.html   # upper-case .JPG
+          test -f dist/photography/1/SAMPLE-03.avif
+          test -f dist/tags/sea/index.html
+          grep -q '<html lang=' dist/index.html
+          test -f dist/404.html
+
+      - name: Check album pages, search and publication filters
+        run: |
+          echo '{"albums":{"1":{"title":"Fieldwork"}},"flags":{"/small/1/sample-02.jpg":"reject"}}' > src/data/studio.json
+          node -e "const fs=require('fs'),p='src/data/photo-overrides.json',o=require('./'+p);o['1/sample-01'].hidden=true;fs.writeFileSync(p,JSON.stringify(o))"
+          npm run build
+          test -f dist/albums/1/index.html
+          grep -q 'Fieldwork' dist/albums/index.html
+          test ! -e dist/small/1/sample-01.jpg
+          test ! -e dist/photography/1/sample-02.avif
+          test ! -e dist/photo/1-sample-02
+          node -e "if(require('./dist/search-index.json').length !== 4)process.exit(1)"
+
+  studio:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            /*
+            !/public/small/
+            !/public/photography/
+            !/src/data/
+          sparse-checkout-cone-mode: false
+          filter: blob:none
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            admin/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --prefix admin --no-audit --no-fund
+      - run: npm test
+      - run: node tools/sample-photos.mjs
+      - run: node tools/studio-check.mjs

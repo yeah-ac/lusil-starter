@@ -1,0 +1,53 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Preview from '../../components/Preview.astro';
+import { tagColors } from '../../utils/tag-colors';
+import { photos } from '../../utils/data';
+import { tagTitle, absoluteUrl } from '../../utils/site.mjs';
+
+const colorByTag = tagColors(photos);
+const tagColor = (tag: string) => colorByTag.get(tag) || 'var(--ink)';
+
+export function getStaticPaths() {
+  const allTags = [
+    ...new Set(
+      photos.flatMap((p) =>
+        Array.isArray(p.Keywords) ? p.Keywords : p.Keywords ? [p.Keywords] : []
+      )
+    ),
+  ];
+
+  return allTags.map((tag) => {
+    const filtered = photos.filter((p) => {
+      const kw = Array.isArray(p.Keywords) ? p.Keywords : p.Keywords ? [p.Keywords] : [];
+      return kw.includes(tag);
+    });
+    return {
+      params: { id: tag },
+      props: { tag, photos: filtered },
+    };
+  });
+}
+
+const { tag, photos: tagPhotos } = Astro.props;
+
+const cover = tagPhotos[0];
+---
+
+<Layout
+  title={tagTitle(tag)}
+  ogImage={cover ? absoluteUrl(cover.smallFile) : undefined}
+  ogUrl={absoluteUrl(`/tags/${encodeURIComponent(tag)}/`)}
+  ogWidth={cover?.ExifImageWidth}
+  ogHeight={cover?.ExifImageHeight}
+>
+  <h2 class="title" style={`border-bottom: 3px solid ${tagColor(tag)}`}>
+    {tag}
+  </h2>
+
+  <div class="gallery gallery--mobile-full">
+    {tagPhotos.map((meta) => (
+      <Preview metadata={meta} />
+    ))}
+  </div>
+</Layout>

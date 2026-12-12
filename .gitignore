@@ -1,0 +1,47 @@
+# dependencies
+node_modules/
+
+# build
+dist/
+.astro/
+
+# originals (too large for git)
+/public/original
+
+# environment
+.env
+.env.*
+!.env.example
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+
+# wrangler
+.wrangler/
+
+# generated data (rebuild with `npm run metadata`)
+src/data/photos.json
+
+# AI auto-tagging — models and generated indices (rebuild with npm scripts)
+models/
+src/data/face-profiles.json
+src/data/content-index.json
+src/data/tag-suggestions.json
+# face descriptors are biometric data — never commit (face-labels.json, the names you give faces, is committed)
+src/data/face-index.json
+
+# Lusil Studio: machine-local settings (privacy zones, watch folders, backup), caches, models
+/.lusil/
+/.admin-cache/
+
+# Local export marker, never distribute to downstream clones
+/.starter-export
+
+/site.config.mjs.bak
+/site.config.mjs.tmp
+
+dist-demo/

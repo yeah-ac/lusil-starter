@@ -1,0 +1,20 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Preview from '../../components/Preview.astro';
+import { albums } from '../../utils/data';
+import { pageTitle, absoluteUrl } from '../../utils/site.mjs';
+export function getStaticPaths() {
+  return albums.map(album => ({ params: { id: album.id }, props: { album } }));
+}
+const { album } = Astro.props;
+---
+<Layout title={pageTitle(album.title)} description={album.notes} ogImage={absoluteUrl(album.items[0].smallFile)}>
+  <a href="/albums/">Albums</a>
+  <h1 class="title">{album.title}</h1>
+  {album.range && <p>{album.range}</p>}
+  {album.notes && <p class="notes">{album.notes}</p>}
+  <div class="gallery gallery--mobile-full">
+    {album.items.map(photo => <Preview metadata={photo} />)}
+  </div>
+</Layout>
+<style>p { margin-bottom:1.5rem } .notes { max-width:65ch; white-space:pre-line }</style>

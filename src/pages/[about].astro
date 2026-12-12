@@ -1,0 +1,12 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { site, pageTitle } from '../utils/site.mjs';
+export function getStaticPaths() {
+  return site.about?.trim() ? [{ params: { about: 'about' } }] : [];
+}
+---
+<Layout title={pageTitle('About')}>
+  <h1 class="title">About</h1>
+  <p>{site.about}</p>
+</Layout>
+<style>p { white-space:pre-line; max-width:62ch; font-size:1.15rem; line-height:1.65 }</style>

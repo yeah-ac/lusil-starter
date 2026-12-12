@@ -1,0 +1,430 @@
+/* Page transitions (cross-document view transitions; navigation.js decides
+   what travels). Every page crossfades instead of cutting, and the one photo
+   being opened or closed is named "photo" and flies between its tile and the
+   photo page's frame. */
+
+@view-transition {
+  navigation: auto;
+}
+
+:root {
+  /* A spring that leaves at once and settles with a barely-there overshoot
+     (damping 0.82). navigation.js uses the same curve for the launch. */
+  --vt-spring: linear(0, 0.0114 2.1%, 0.0865 6.2%, 0.2017 10.4%, 0.3319 14.6%, 0.4611 18.8%,
+    0.5797 22.9%, 0.6828 27.1%, 0.7687 31.2%, 0.8377 35.4%, 0.8914 39.6%, 0.9317 43.8%,
+    0.961 47.9%, 0.9815 52.1%, 0.9951 56.2%, 1.0036 60.4%, 1.0084 64.6%, 1.0106 68.8%,
+    1.0111 72.9%, 1.0105 77.1%, 1.0094 81.2%, 1.008 85.4%, 1.0065 89.6%, 1.0051 93.8%, 1);
+  --vt-photo: 520ms;
+  --vt-page: 280ms;
+  /* Where the photo page puts its photo; themes.css overrides per theme. */
+  --hero-max-h: calc(100svh - 7rem);
+  --hero-pad-top: 0px;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--vt-page);
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Opening: the page behind sinks back a touch as the photo comes forward. */
+:root:active-view-transition-type(to-photo)::view-transition-old(root) {
+  animation-name: vt-recede;
+}
+
+/* Closing: the gallery settles back into place around the returning photo. */
+:root:active-view-transition-type(to-gallery)::view-transition-new(root) {
+  animation-name: vt-settle;
+  animation-duration: 380ms;
+}
+
+:root:active-view-transition-type(to-gallery)::view-transition-old(root) {
+  animation-duration: 380ms;
+}
+
+::view-transition-group(photo) {
+  z-index: 1;
+  animation-duration: var(--vt-photo);
+  animation-timing-function: var(--vt-spring);
+}
+
+/* Tiles can crop the photo; keep both images filling the travelling box. */
+::view-transition-old(photo),
+::view-transition-new(photo) {
+  block-size: 100%;
+  object-fit: cover;
+  animation-duration: 200ms;
+  animation-timing-function: ease-out;
+}
+
+/* Closing: hold the sharp, large photo until it is nearly home. */
+:root:active-view-transition-type(to-gallery)::view-transition-old(photo),
+:root:active-view-transition-type(to-gallery)::view-transition-new(photo) {
+  animation-delay: 220ms;
+  animation-duration: 220ms;
+}
+
+@keyframes vt-recede {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@keyframes vt-settle {
+  from {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+  }
+
+  /* Fades only: nothing moves or scales. */
+  ::view-transition-old(*) {
+    animation: vt-fade-out 150ms ease-out both !important;
+  }
+
+  ::view-transition-new(*) {
+    animation: vt-fade-in 150ms ease-out both !important;
+  }
+}
+
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The launch (navigation.js): on click the photo lifts out of its tile and
+   flies to where the photo page will show it, over the photo's colour. */
+.photo-launch {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  cursor: progress;
+}
+
+.photo-launch-backdrop {
+  position: absolute;
+  inset: 0;
+  /* The photo page's own background (navigation.js works it out). */
+  background: var(--launch-bg, var(--paper));
+}
+
+:root[data-theme='gallery'] .photo-launch-backdrop,
+:root[data-theme='logbook'] .photo-launch-backdrop {
+  background: var(--paper);
+}
+
+.photo-launch-frame {
+  position: absolute;
+  overflow: hidden;
+  background: var(--launch-tone, var(--paper-raised));
+  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.28);
+}
+
+.photo-launch-frame picture,
+.photo-launch-frame img {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  opacity: 1 !important;
+}
+
+/* Site palette. Pages that theme themselves (photo pages) override these. */
+:root {
+  --paper: #1a1628;
+  --paper-rgb: 26 22 40;
+  --paper-raised: #1e1a2e;
+  --ink: #bbb0e3;
+  --ink-rgb: 187 176 227;
+  --ink-bright: #eeeeee;
+  --accent: #61a4f9;
+  --accent-rgb: 97 164 249;
+  --line: rgb(var(--ink-rgb) / 0.15);
+  --line-strong: rgb(var(--ink-rgb) / 0.3);
+  --font-body: Courier, monospace;
+}
+
+html,
+body {
+  padding: 0;
+  margin: 0;
+  font-family: var(--font-body);
+  background-color: var(--paper);
+  color: var(--ink);
+}
+
+a {
+  color: inherit;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+h2 {
+  font-size: 14px;
+  margin-top: 2rem;
+  border-bottom: 1px solid var(--line-strong);
+  padding-bottom: 0.5rem;
+}
+
+/* Layout */
+
+.container {
+  padding: 0 1.5rem;
+  max-width: 1800px;
+  margin: 0 auto;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.main {
+  min-height: 100vh;
+  padding: 1rem 0;
+  text-align: left;
+}
+
+.footer {
+  display: flex;
+  padding: 2rem 0;
+  border-top: 1px solid var(--line);
+  justify-content: center;
+  align-items: center;
+  font-size: 0.75rem;
+  opacity: 0.5;
+}
+
+/* Headings */
+
+.title {
+  color: var(--ink);
+}
+
+.title a {
+  text-decoration: none;
+}
+
+.heading-2 {
+  font-size: 14px;
+  margin-top: 2rem;
+  border-bottom: 1px solid var(--line-strong);
+  padding-bottom: 0.5rem;
+  cursor: pointer;
+}
+
+.heading-2:hover {
+  text-decoration: underline;
+}
+
+/* Gallery grid */
+
+.gallery {
+  /* Target row height. Full rows stretch to fill the width (about 1.2x on
+     average), so these sit below the height a row should look. */
+  --gallery-row-height: 12.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-top: 1vw;
+}
+
+.gallery::after {
+  content: '';
+  flex-grow: 999999;
+}
+
+@media (max-width: 768px) {
+  .gallery {
+    --gallery-row-height: 9rem;
+    gap: 0.4rem;
+    margin-top: 0.75rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .gallery {
+    --gallery-row-height: 7.5rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .gallery--mobile-full {
+    margin-left: -0.75rem;
+    margin-right: -0.75rem;
+    gap: 0.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .gallery {
+    --gallery-row-height: 13rem;
+  }
+}
+
+@media (min-width: 1600px) {
+  .gallery {
+    --gallery-row-height: 15rem;
+  }
+}
+
+/* Tags */
+
+.tags {
+  all: unset;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.25rem 0;
+}
+
+.tag {
+  display: inline-flex;
+  background: var(--paper);
+  border: 2px solid;
+  border-radius: 2em;
+}
+
+.tag a {
+  padding: 0.35em 0.85em;
+  color: var(--ink-bright);
+  text-decoration: none;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.tag a:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Screen reader only */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+/* Responsive */
+
+@media (max-width: 800px) {
+  .container {
+    padding: 0 0.75rem;
+  }
+
+}
+
+/* Navigation loading state. Layout.astro marks <html data-navigating> and the
+   link that was followed with data-loading; both clear when the page comes back
+   from the back/forward cache. Everything waits 120ms so fast or prefetched
+   navigations never flash it. */
+
+.nav-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 100;
+  height: 3px;
+  pointer-events: none;
+  opacity: 0;
+  transform: scaleX(0);
+  transform-origin: left center;
+  background: var(--nav-progress-color, var(--accent));
+  box-shadow: 0 0 0.5rem rgb(var(--nav-progress-rgb, var(--accent-rgb)) / 0.6);
+}
+
+body.photo-theme {
+  --nav-progress-color: var(--photo-theme-accent);
+  --nav-progress-rgb: var(--photo-theme-accent-rgb);
+}
+
+html[data-navigating] .nav-progress {
+  opacity: 1;
+  transition: opacity 0.15s linear 0.12s;
+  /* Creeps towards the end and never finishes: the next page replaces it. */
+  animation: nav-progress 8s cubic-bezier(0.08, 0.7, 0.2, 1) 0.12s forwards;
+}
+
+@keyframes nav-progress {
+  from { transform: scaleX(0.04); }
+  to { transform: scaleX(0.92); }
+}
+
+.gallery-link[data-loading] picture,
+.search-result[data-loading] .search-thumb-picture {
+  animation: nav-tile-dim 0.2s ease-out 0.12s forwards;
+}
+
+.gallery-link[data-loading]::before,
+.search-result[data-loading] .search-thumb-shell::before,
+.photo-nav[data-loading]::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin: -0.875rem 0 0 -0.875rem;
+  border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / 0.3);
+  border-top-color: #fff;
+  opacity: 0;
+  animation:
+    nav-tile-in 0.2s ease-out 0.12s forwards,
+    nav-spin 0.8s linear infinite;
+}
+
+a.photo-nav[data-loading] {
+  opacity: 1;
+}
+
+.photo-nav[data-loading] svg {
+  opacity: 0;
+}
+
+@keyframes nav-tile-in {
+  to { opacity: 1; }
+}
+
+@keyframes nav-tile-dim {
+  to { filter: brightness(0.62); }
+}
+
+@keyframes nav-spin {
+  to { rotate: 1turn; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-navigating] .nav-progress {
+    animation: none;
+    transform: scaleX(0.6);
+  }
+
+  .gallery-link[data-loading]::before,
+  .search-result[data-loading] .search-thumb-shell::before,
+  .photo-nav[data-loading]::before {
+    animation: nav-tile-in 0.2s ease-out 0.12s forwards;
+    border-color: #fff;
+  }
+}

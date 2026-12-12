@@ -1,0 +1,336 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Preview from '../components/Preview.astro';
+import { tagColors } from '../utils/tag-colors';
+import { photos } from '../utils/data';
+import { pageTitle } from '../utils/site.mjs';
+
+const colorByTag = tagColors(photos);
+const tagColor = (tag: string) => colorByTag.get(tag) || 'var(--ink)';
+
+const allTags = [
+  ...new Set(
+    photos.flatMap((p) =>
+      Array.isArray(p.Keywords) ? p.Keywords : p.Keywords ? [p.Keywords] : []
+    )
+  ),
+].sort();
+
+// Group by year > month > day
+type PhotoEntry = (typeof photos)[number];
+
+interface DayGroup {
+  dayKey: string;
+  label: string;
+  photos: PhotoEntry[];
+}
+
+interface MonthGroup {
+  monthNum: number;
+  monthLabel: string;
+  anchorId: string;
+  days: DayGroup[];
+  count: number;
+}
+
+interface YearGroup {
+  year: number;
+  anchorId: string;
+  months: MonthGroup[];
+  count: number;
+}
+
+const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const DAY_NAMES = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+
+const yearMap = new Map<number, Map<number, Map<string, PhotoEntry[]>>>();
+
+for (const photo of photos) {
+  const d = photo.CreateDate ? new Date(photo.CreateDate) : null;
+  const year = d ? d.getFullYear() : 0;
+  const month = d ? d.getMonth() : -1; // 0-indexed
+  const dayKey = d
+    ? `${DAY_NAMES[d.getDay()]}, ${d.getDate()} ${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`
+    : 'Unknown date';
+
+  if (!yearMap.has(year)) yearMap.set(year, new Map<number, Map<string, PhotoEntry[]>>());
+  const monthMap = yearMap.get(year)!;
+  if (!monthMap.has(month)) monthMap.set(month, new Map<string, PhotoEntry[]>());
+  const dayMapEntry = monthMap.get(month)!;
+  if (!dayMapEntry.has(dayKey)) dayMapEntry.set(dayKey, []);
+  dayMapEntry.get(dayKey)!.push(photo);
+}
+
+const yearGroups: YearGroup[] = [...yearMap.entries()]
+  .sort(([a], [b]) => b - a) // newest year first
+  .map(([year, monthMap]) => {
+    const months: MonthGroup[] = [...monthMap.entries()]
+      .sort(([a], [b]) => b - a) // newest month first
+      .map(([month, dayMap]) => {
+        const days: DayGroup[] = [...dayMap.entries()]
+          .sort(([a], [b]) => {
+            // Sort day labels by actual date descending
+            const dateA = new Date(a.replace(/^[A-Za-z]+, /, ''));
+            const dateB = new Date(b.replace(/^[A-Za-z]+, /, ''));
+            return dateB.getTime() - dateA.getTime();
+          })
+          .map(([dayKey, dayPhotos]) => ({ dayKey, label: dayKey, photos: dayPhotos }));
+        const count = days.reduce((s, d) => s + d.photos.length, 0);
+        const monthLabel = month === -1 ? 'No date' : MONTH_NAMES[month];
+        const anchorId = `y${year}-m${String(month + 1).padStart(2, '0')}`;
+        return { monthNum: month, monthLabel, anchorId, days, count };
+      });
+    const count = months.reduce((s, m) => s + m.count, 0);
+    return { year, anchorId: `y${year}`, months, count };
+  });
+
+// Build jump nav data: year → [{ label, anchorId, count }]
+const yearLabel = (year: number) => (year ? String(year) : 'Undated');
+const photoCount = (n: number) => `${n} photo${n === 1 ? '' : 's'}`;
+
+const jumpNav = yearGroups.map((yg) => ({
+  year: yearLabel(yg.year),
+  count: yg.count,
+  anchorId: yg.anchorId,
+  months: yg.months.map((mg) => ({
+    label: mg.monthLabel,
+    anchorId: mg.anchorId,
+    count: mg.count,
+  })),
+}));
+---
+
+<Layout title={pageTitle('All Photos')}>
+  <details class="tags-details">
+    <summary class="heading-2">Tags</summary>
+    <ul class="tags">
+      {allTags.map((tag) => (
+        <li class="tag" style={`border-color: ${tagColor(tag)}`}>
+          <a href={`/tags/${encodeURIComponent(tag)}/`}>{tag}</a>
+        </li>
+      ))}
+    </ul>
+  </details>
+
+  <nav class="jump-nav" aria-label="Jump to year or month">
+    {jumpNav.map((yg) => (
+      <details class="jump-year">
+        <summary class="jump-year-btn">
+          <a href={`#${yg.anchorId}`} class="jump-year-link">{yg.year}</a>
+          <span class="jump-count">{yg.count}</span>
+        </summary>
+        <div class="jump-months">
+          {yg.months.map((mg) => (
+            <a href={`#${mg.anchorId}`} class="jump-month-link">
+              {mg.label}
+              <span class="jump-count">{mg.count}</span>
+            </a>
+          ))}
+        </div>
+      </details>
+    ))}
+  </nav>
+
+  {yearGroups.map((yg) => (
+    <section class="year-section" id={yg.anchorId}>
+      <h2 class="year-heading">{yearLabel(yg.year)} <span class="year-count">{photoCount(yg.count)}</span></h2>
+      {yg.months.map((mg) => (
+        <section class="month-section" id={mg.anchorId}>
+          <h3 class="month-heading">
+            <span class="month-label">{mg.monthLabel}</span>
+            <span class="month-count">{photoCount(mg.count)}</span>
+            <a href={`#${yg.anchorId}`} class="back-to-year" aria-label={`Back to ${yearLabel(yg.year)}`}>↑</a>
+          </h3>
+          {mg.days.map((dg) => (
+            <details open>
+              <summary class="heading-2">{dg.label}</summary>
+              <div class="gallery gallery--mobile-full">
+                {dg.photos.map((meta) => (
+                  <Preview metadata={meta} />
+                ))}
+              </div>
+            </details>
+          ))}
+        </section>
+      ))}
+    </section>
+  ))}
+</Layout>
+
+<style>
+  .tags-details {
+    margin-bottom: 0.5rem;
+  }
+
+  /* Jump nav */
+
+  .jump-nav {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    padding: 0.5rem 0;
+    background: var(--paper);
+    border-bottom: 1px solid rgb(var(--ink-rgb) / 0.15);
+    margin: 0 -1.5rem 1rem;
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+
+  @media (max-width: 800px) {
+    .jump-nav {
+      margin: 0 -0.75rem 1rem;
+      padding-left: 0.75rem;
+      padding-right: 0.75rem;
+    }
+  }
+
+  .jump-year {
+    position: relative;
+  }
+
+  .jump-year > summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    cursor: pointer;
+  }
+
+  .jump-year > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .jump-year-btn {
+    border: 1px solid rgb(var(--ink-rgb) / 0.3);
+    border-radius: 3px;
+    padding: 0.2em 0.6em;
+    background: transparent;
+    font-family: var(--font-body);
+    font-size: 0.8125rem;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    white-space: nowrap;
+  }
+
+  .jump-year[open] > .jump-year-btn {
+    background: rgb(var(--ink-rgb) / 0.1);
+    border-color: rgb(var(--ink-rgb) / 0.5);
+  }
+
+  .jump-year-link {
+    color: var(--ink);
+    text-decoration: none;
+    font-weight: bold;
+  }
+
+  .jump-year-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .jump-count {
+    font-size: 0.7rem;
+    opacity: 0.5;
+  }
+
+  .jump-months {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 20;
+    background: var(--paper-raised);
+    border: 1px solid rgb(var(--ink-rgb) / 0.25);
+    border-radius: 4px;
+    padding: 0.3rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 110px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+  }
+
+  .jump-month-link {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25em 0.5em;
+    font-size: 0.8125rem;
+    color: var(--ink);
+    text-decoration: none;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+
+  .jump-month-link:hover {
+    background: rgb(var(--ink-rgb) / 0.12);
+  }
+
+  /* Year / month sections */
+
+  .year-section {
+    margin-top: 1.5rem;
+  }
+
+  .year-heading {
+    font-size: 1.15rem;
+    border-bottom: 1px solid rgb(var(--ink-rgb) / 0.3);
+    padding-bottom: 0.4rem;
+    margin-bottom: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+  }
+
+  .year-count {
+    font-size: 0.75rem;
+    opacity: 0.5;
+    font-weight: normal;
+  }
+
+  .month-section {
+    margin-top: 1.25rem;
+    scroll-margin-top: 56px;
+  }
+
+  .year-section {
+    scroll-margin-top: 56px;
+  }
+
+  .month-heading {
+    font-size: 0.9375rem;
+    border-bottom: 1px solid rgb(var(--ink-rgb) / 0.18);
+    padding-bottom: 0.3rem;
+    margin-bottom: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+
+  .month-label {
+    font-style: italic;
+  }
+
+  .month-count {
+    font-size: 0.75rem;
+    opacity: 0.5;
+    font-weight: normal;
+  }
+
+  .back-to-year {
+    margin-left: auto;
+    font-size: 0.75rem;
+    opacity: 0.45;
+    text-decoration: none;
+    padding: 0.1em 0.3em;
+  }
+
+  .back-to-year:hover {
+    opacity: 1;
+  }
+</style>

@@ -1,0 +1,599 @@
+/*
+ * Site themes, chosen in Lusil Studio (Settings → Site theme) and built into
+ * every page as <html data-theme="…"> (see src/utils/site-themes.mjs).
+ * "original" is the token set on :root in global.css and needs nothing here.
+ *
+ *   gallery  Gallery wall: warm white walls, prints in mats, a wall label per photo.
+ *   ambient  Near-black, edge to edge; the page takes on the colour of the photo
+ *            in front of you (script in Layout.astro, data-tone on each tile).
+ *   logbook  Cream paper and fountain-pen blue; each print carries the time and
+ *            place it was taken (data-when), days read like journal entries.
+ *
+ * Photo pages set per-photo colours as inline custom properties on <body>, so
+ * the light themes override those with !important.
+ */
+
+:root {
+  --font-serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+/* ---------------------------------------------------------------------------
+   Shared by the two light themes
+   ------------------------------------------------------------------------ */
+
+:root[data-theme='gallery'] body.photo-theme,
+:root[data-theme='logbook'] body.photo-theme {
+  --photo-theme-bg: var(--paper) !important;
+  --photo-theme-bg-rgb: var(--paper-rgb) !important;
+  --photo-theme-bg-deep: var(--paper) !important;
+  --photo-theme-bg-deep-rgb: var(--paper-rgb) !important;
+  --photo-theme-surface: var(--paper-raised) !important;
+  --photo-theme-surface-rgb: var(--paper-rgb) !important;
+  --photo-theme-surface-strong: var(--paper-raised) !important;
+  --photo-theme-surface-strong-rgb: var(--paper-rgb) !important;
+  --photo-theme-hero-bg: var(--paper-raised) !important;
+  --photo-theme-hero-bg-rgb: var(--paper-rgb) !important;
+  --photo-theme-chart-bg: var(--paper-raised) !important;
+  --photo-theme-chart-bg-rgb: var(--paper-rgb) !important;
+  --photo-theme-text: var(--ink) !important;
+  --photo-theme-text-soft: rgb(var(--ink-rgb) / 0.78) !important;
+  --photo-theme-text-muted: rgb(var(--ink-rgb) / 0.58) !important;
+  --photo-theme-accent: var(--accent) !important;
+  --photo-theme-accent-rgb: var(--accent-rgb) !important;
+  --photo-theme-accent-alt-rgb: var(--accent-rgb) !important;
+  --photo-theme-border-rgb: var(--ink-rgb) !important;
+  --photo-theme-shadow-rgb: 40 30 20 !important;
+  background-color: var(--paper) !important;
+  background-image: none !important;
+}
+
+:root[data-theme='gallery'] .container,
+:root[data-theme='logbook'] .container,
+:root[data-theme='ambient'] .container {
+  background: transparent;
+}
+
+/* On paper the RGB histogram multiplies instead of lightening. */
+:root[data-theme='gallery'] .histogram-wrap .histogram path,
+:root[data-theme='logbook'] .histogram-wrap .histogram path {
+  mix-blend-mode: multiply;
+  opacity: 0.8;
+}
+
+:root[data-theme='gallery'] .histogram-wrap,
+:root[data-theme='logbook'] .histogram-wrap {
+  background: var(--paper-raised);
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+:root[data-theme='gallery'] .photo-nav,
+:root[data-theme='logbook'] .photo-nav {
+  color: var(--ink);
+  background: none;
+}
+
+:root[data-theme='gallery'] .photo-nav svg,
+:root[data-theme='logbook'] .photo-nav svg {
+  filter: none;
+}
+
+:root[data-theme='gallery'] .gallery--mobile-full,
+:root[data-theme='logbook'] .gallery--mobile-full {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   Gallery wall
+   ------------------------------------------------------------------------ */
+
+:root[data-theme='gallery'] {
+  --paper: #f2efe9;
+  --paper-rgb: 242 239 233;
+  --paper-raised: #ffffff;
+  --ink: #24211d;
+  --ink-rgb: 36 33 29;
+  --ink-bright: #24211d;
+  --accent: #7a5233;
+  --accent-rgb: 122 82 51;
+  --line: rgb(var(--ink-rgb) / 0.11);
+  --line-strong: rgb(var(--ink-rgb) / 0.2);
+  --font-sans: 'Libre Franklin', ui-sans-serif, system-ui, sans-serif;
+  --font-title: 'EB Garamond', 'Iowan Old Style', Georgia, serif;
+  --font-body: var(--font-sans);
+  --mat: #fbfaf7;
+  --mat-edge: rgb(var(--ink-rgb) / 0.13);
+  --wall-shadow: rgb(46 34 22 / 0.34);
+  color-scheme: light;
+}
+
+:root[data-theme='gallery'] body {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+:root[data-theme='gallery'] .site-header {
+  padding: 1.4rem 0;
+  border-bottom-color: var(--line);
+}
+
+:root[data-theme='gallery'] .site-title {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-size: 1.0625rem;
+  letter-spacing: 0;
+  color: var(--ink);
+}
+
+:root[data-theme='gallery'] .site-nav a {
+  font-size: 0.875rem;
+}
+
+:root[data-theme='gallery'] h2,
+:root[data-theme='gallery'] .heading-2,
+:root[data-theme='gallery'] .map-title,
+:root[data-theme='gallery'] .year-heading,
+:root[data-theme='gallery'] .month-heading {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  border-bottom-color: var(--line);
+}
+
+:root[data-theme='gallery'] h2,
+:root[data-theme='gallery'] .heading-2 {
+  font-size: 1rem;
+  margin-top: 2.75rem;
+}
+
+:root[data-theme='gallery'] .month-label {
+  font-style: normal;
+}
+
+:root[data-theme='gallery'] .tag {
+  border: 1px solid var(--line-strong) !important;
+  background: transparent;
+}
+
+:root[data-theme='gallery'] .tag:hover {
+  border-color: var(--ink) !important;
+}
+
+:root[data-theme='gallery'] .tag a {
+  color: var(--ink);
+}
+
+/* Prints: a white mat, a hairline where it meets the wall, and a shadow
+   that falls below the frame. */
+:root[data-theme='gallery'] .gallery {
+  gap: 2.6rem 2.4rem;
+  margin-top: 1.75rem;
+  padding: 0.75rem;
+}
+
+:root[data-theme='gallery'] .gallery-link {
+  overflow: visible;
+  box-shadow:
+    0 0 0 0.65rem var(--mat),
+    0 0 0 calc(0.65rem + 1px) var(--mat-edge),
+    0 1.7rem 1.6rem -0.9rem var(--wall-shadow);
+  transition: transform 0.3s ease;
+}
+
+:root[data-theme='gallery'] .gallery .gallery-link:hover {
+  transform: translateY(-2px);
+}
+
+:root[data-theme='gallery'] .gallery .gallery-link:hover .preview-image {
+  opacity: 1;
+}
+
+:root[data-theme='gallery'] .hero-frame {
+  --mat-width: clamp(0.9rem, 2.4vw, 1.8rem);
+  background: var(--mat);
+  box-shadow:
+    0 0 0 var(--mat-width) var(--mat),
+    0 0 0 calc(var(--mat-width) + 1px) var(--mat-edge),
+    0 2.8rem 2.6rem -1.2rem var(--wall-shadow);
+}
+
+:root[data-theme='gallery'] {
+  --hero-max-h: calc(100svh - 12rem);
+  --hero-pad-top: 2.25rem;
+}
+
+:root[data-theme='gallery'] .hero-wrap {
+  padding-bottom: 0.5rem;
+}
+
+/* The wall label. */
+:root[data-theme='gallery'] .info-rail {
+  border-bottom: 0;
+  padding-top: 2.25rem;
+}
+
+:root[data-theme='gallery'] .caption-copy {
+  justify-self: start;
+  max-width: 27rem;
+  padding: 0.95rem 1.15rem 1.05rem;
+  background: var(--paper-raised);
+  box-shadow: 0 1px 2px rgb(46 34 22 / 0.12), 0 0.4rem 1rem -0.6rem rgb(46 34 22 / 0.2);
+}
+
+:root[data-theme='gallery'] .description {
+  font-family: var(--font-title);
+  font-style: italic;
+  font-size: 1.375rem;
+  line-height: 1.35;
+  margin-bottom: 0.4rem;
+}
+
+:root[data-theme='gallery'] .summary-line {
+  font-size: 0.8125rem;
+}
+
+:root[data-theme='gallery'] .footer {
+  font-size: 0.8125rem;
+}
+
+:root[data-theme='gallery'] .map-container .leaflet-tile {
+  --map-filter: grayscale(0.55) sepia(0.12) contrast(0.96) brightness(1.03);
+}
+
+:root[data-theme='gallery'] .cluster-inner {
+  background: var(--ink);
+  color: var(--paper);
+  border: 2px solid var(--mat);
+  box-shadow: 0 0.3rem 0.7rem rgb(46 34 22 / 0.3);
+}
+
+:root[data-theme='gallery'] .map-pin {
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--mat);
+}
+
+/* ---------------------------------------------------------------------------
+   Ambient
+   ------------------------------------------------------------------------ */
+
+:root[data-theme='ambient'] {
+  --paper: #0c0c0d;
+  --paper-rgb: 12 12 13;
+  --paper-raised: #18181a;
+  --ink: #ececea;
+  --ink-rgb: 236 236 234;
+  --ink-bright: #ffffff;
+  --accent: #d9d6cf;
+  --accent-rgb: 217 214 207;
+  --line: rgb(var(--ink-rgb) / 0.09);
+  --line-strong: rgb(var(--ink-rgb) / 0.16);
+  --font-sans: 'Jost', 'Futura', 'Century Gothic', ui-sans-serif, sans-serif;
+  --font-body: var(--font-sans);
+  /* --ambient is set on <html> from the photo in view. */
+  --ambient-bg: color-mix(in oklab, var(--ambient, var(--paper)) 24%, var(--paper));
+  color-scheme: dark;
+}
+
+:root[data-theme='ambient'] body {
+  background-color: var(--ambient-bg);
+  transition: background-color 1.6s ease;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme='ambient'] body {
+    transition: none;
+  }
+}
+
+:root[data-theme='ambient'] .container {
+  max-width: none;
+  padding-left: clamp(0.5rem, 1.4vw, 1.25rem);
+  padding-right: clamp(0.5rem, 1.4vw, 1.25rem);
+}
+
+:root[data-theme='ambient'] .site-header {
+  border-bottom: 0;
+}
+
+:root[data-theme='ambient'] .site-title {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-size: 1.0625rem;
+  letter-spacing: 0;
+  color: var(--ink);
+}
+
+:root[data-theme='ambient'] .site-nav a {
+  font-size: 0.875rem;
+}
+
+:root[data-theme='ambient'] h2,
+:root[data-theme='ambient'] .heading-2,
+:root[data-theme='ambient'] .map-title,
+:root[data-theme='ambient'] .year-heading,
+:root[data-theme='ambient'] .month-heading {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  border-bottom-color: transparent;
+}
+
+:root[data-theme='ambient'] h2,
+:root[data-theme='ambient'] .heading-2 {
+  font-size: 0.9375rem;
+  color: rgb(var(--ink-rgb) / 0.7);
+}
+
+:root[data-theme='ambient'] .jump-nav {
+  background: var(--ambient-bg);
+  transition: background-color 1.6s ease;
+  border-bottom-color: transparent;
+}
+
+:root[data-theme='ambient'] .tag {
+  border: 1px solid var(--line-strong) !important;
+  background: rgb(var(--ink-rgb) / 0.04);
+}
+
+:root[data-theme='ambient'] .tag a {
+  color: var(--ink);
+}
+
+/* Edge to edge, hairline gaps, bigger rows; the caption appears on hover. */
+:root[data-theme='ambient'] .gallery {
+  gap: 3px;
+  --gallery-row-height: 12rem;
+}
+
+@media (min-width: 1024px) {
+  :root[data-theme='ambient'] .gallery {
+    --gallery-row-height: 16rem;
+  }
+}
+
+:root[data-theme='ambient'] .gallery--mobile-full {
+  margin-left: calc(-1 * clamp(0.5rem, 1.4vw, 1.25rem));
+  margin-right: calc(-1 * clamp(0.5rem, 1.4vw, 1.25rem));
+}
+
+:root[data-theme='ambient'] .gallery-link::after {
+  content: attr(data-caption);
+  position: absolute;
+  left: 0.8rem;
+  right: 0.8rem;
+  bottom: 0.65rem;
+  z-index: 2;
+  color: #fff;
+  font: 500 0.8125rem/1.3 var(--font-sans);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.55), 0 0 18px rgb(0 0 0 / 0.55);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+
+:root[data-theme='ambient'] .gallery .gallery-link:hover::after,
+:root[data-theme='ambient'] .gallery .gallery-link:focus-visible::after {
+  opacity: 1;
+}
+
+:root[data-theme='ambient'] .gallery .gallery-link:hover .preview-image {
+  opacity: 1;
+}
+
+:root[data-theme='ambient'] .hero-frame {
+  box-shadow: none;
+  background: transparent;
+}
+
+/* Photo pages: one calm field of the photo's own colour instead of the glow. */
+:root[data-theme='ambient'] body.photo-theme {
+  background-image: none !important;
+  background-color: var(--photo-theme-bg-deep) !important;
+}
+
+:root[data-theme='ambient'] {
+  --hero-max-h: calc(100svh - 5.5rem);
+}
+
+:root[data-theme='ambient'] .map-container .leaflet-tile {
+  --map-filter: invert(1) hue-rotate(180deg) grayscale(0.7) brightness(0.78) contrast(0.95);
+}
+
+:root[data-theme='ambient'] .cluster-inner {
+  background: rgb(var(--ink-rgb) / 0.92);
+  color: var(--paper);
+  border-color: transparent;
+}
+
+/* ---------------------------------------------------------------------------
+   Logbook
+   ------------------------------------------------------------------------ */
+
+:root[data-theme='logbook'] {
+  --paper: #efe8da;
+  --paper-rgb: 239 232 218;
+  --paper-raised: #f7f2e8;
+  --ink: #27303f;
+  --ink-rgb: 39 48 63;
+  --ink-bright: #1d2430;
+  --accent: #2f4f8f;
+  --accent-rgb: 47 79 143;
+  --line: rgb(var(--ink-rgb) / 0.14);
+  --line-strong: rgb(var(--ink-rgb) / 0.24);
+  --font-serif: 'Libre Caslon Text', 'Iowan Old Style', Georgia, serif;
+  --font-mono: 'Courier Prime', 'Courier New', Courier, monospace;
+  --font-body: var(--font-serif);
+  --print-border: #fbf8f1;
+  --dot-grid: radial-gradient(rgb(var(--ink-rgb) / 0.09) 1px, transparent 1.3px);
+  color-scheme: light;
+}
+
+:root[data-theme='logbook'] body,
+:root[data-theme='logbook'] body.photo-theme {
+  background-color: var(--paper) !important;
+  background-image: var(--dot-grid) !important;
+  background-size: 22px 22px !important;
+  background-position: 0 0 !important;
+  background-repeat: repeat !important;
+  background-blend-mode: normal !important;
+  line-height: 1.5;
+}
+
+:root[data-theme='logbook'] .site-header {
+  border-bottom-color: var(--line);
+}
+
+:root[data-theme='logbook'] .site-title {
+  font-family: var(--font-serif);
+  font-weight: normal;
+  font-size: 1.25rem;
+  color: var(--ink);
+}
+
+:root[data-theme='logbook'] .site-nav a {
+  font-size: 0.9375rem;
+}
+
+:root[data-theme='logbook'] h2,
+:root[data-theme='logbook'] .heading-2,
+:root[data-theme='logbook'] .map-title,
+:root[data-theme='logbook'] .month-heading {
+  font-family: var(--font-serif);
+  font-weight: normal;
+  font-style: italic;
+  font-size: 1.125rem;
+  border-bottom-color: var(--line);
+}
+
+:root[data-theme='logbook'] .year-heading {
+  font-family: var(--font-serif);
+  font-weight: normal;
+  font-size: 1.6rem;
+  border-bottom-color: var(--line-strong);
+}
+
+:root[data-theme='logbook'] .tags {
+  gap: 0.3rem 1.1rem;
+}
+
+:root[data-theme='logbook'] .tag {
+  border: 0 !important;
+  border-radius: 0;
+  background: none;
+}
+
+:root[data-theme='logbook'] .tag a {
+  padding: 0.1em 0;
+  color: var(--accent);
+  font-style: italic;
+  font-size: 0.9375rem;
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--accent-rgb) / 0.3);
+  text-underline-offset: 3px;
+}
+
+/* Prints with a white border, each with its time and place beneath. */
+:root[data-theme='logbook'] .gallery {
+  row-gap: 3.1rem;
+  column-gap: 1rem;
+  margin-top: 1.25rem;
+  margin-bottom: 2.9rem;
+  padding: 0.4rem;
+}
+
+:root[data-theme='logbook'] .gallery-link {
+  overflow: visible;
+  box-shadow:
+    0 0 0 5px var(--print-border),
+    0 0 0 6px rgb(var(--ink-rgb) / 0.14),
+    0 8px 16px -8px rgb(40 30 20 / 0.35);
+}
+
+:root[data-theme='logbook'] .gallery-link::after {
+  content: attr(data-when);
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 0.6rem);
+  font: 0.65rem/1.35 var(--font-mono);
+  color: rgb(var(--ink-rgb) / 0.62);
+  white-space: pre-line;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+:root[data-theme='logbook'] .gallery .gallery-link:hover .preview-image {
+  opacity: 1;
+}
+
+:root[data-theme='logbook'] .gallery .gallery-link:hover::after {
+  color: var(--accent);
+}
+
+:root[data-theme='logbook'] .hero-frame {
+  background: var(--print-border);
+  box-shadow:
+    0 0 0 8px var(--print-border),
+    0 0 0 9px rgb(var(--ink-rgb) / 0.14),
+    0 16px 28px -14px rgb(40 30 20 / 0.42);
+}
+
+:root[data-theme='logbook'] {
+  --hero-max-h: calc(100svh - 9rem);
+  --hero-pad-top: 0.75rem;
+}
+
+:root[data-theme='logbook'] .hero-wrap {
+  padding-bottom: 0.5rem;
+}
+
+:root[data-theme='logbook'] .info-rail {
+  padding-top: 1.25rem;
+}
+
+:root[data-theme='logbook'] .description {
+  font-size: 1.25rem;
+  line-height: 1.35;
+}
+
+:root[data-theme='logbook'] .summary-line {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+:root[data-theme='logbook'] .place-line {
+  display: block;
+  margin: 0.4rem 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--accent);
+}
+
+:root[data-theme='logbook'] .dl dd {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+:root[data-theme='logbook'] .footer {
+  font-style: italic;
+}
+
+:root[data-theme='logbook'] .map-container .leaflet-tile {
+  --map-filter: sepia(0.5) saturate(0.7) hue-rotate(-10deg) brightness(1.02) contrast(0.95);
+}
+
+:root[data-theme='logbook'] .cluster-inner {
+  background: var(--accent);
+  color: var(--print-border);
+  border: 2px solid var(--print-border);
+  box-shadow: 0 0.3rem 0.7rem rgb(40 30 20 / 0.3);
+}
+
+:root[data-theme='logbook'] .map-pin {
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--print-border);
+}

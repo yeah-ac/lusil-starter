@@ -1,0 +1,18 @@
+/small/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=604800
+
+/photography/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=604800
+
+/_assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/search-index.json
+  Cache-Control: public, max-age=600, stale-while-revalidate=86400
+
+# Photo pages stay fresh for five minutes so a page prefetched on hover or near
+# the viewport (Layout.astro, for browsers without speculation rules) is used by
+# the click that follows instead of being fetched again. A visitor can see the
+# previous version of a page for up to five minutes after a deploy.
+/photo/*
+  Cache-Control: public, max-age=300

@@ -1,0 +1,1145 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Histogram from '../../components/Histogram.astro';
+import Preview from '../../components/Preview.astro';
+import { photos } from '../../utils/data';
+import { pageTitle as titleFor, absoluteUrl } from '../../utils/site.mjs';
+import { altText, coordinates, shortTime } from '../../utils/photo-labels';
+
+export function getStaticPaths() {
+  return photos.map((photo, i) => ({
+    params: { id: photo.slug },
+    props: {
+      photo,
+      prevPhoto: i > 0 ? photos[i - 1] : null,
+      nextPhoto: i < photos.length - 1 ? photos[i + 1] : null,
+    },
+  }));
+}
+
+const { photo, prevPhoto, nextPhoto } = Astro.props;
+
+const tags: string[] = Array.isArray(photo.Keywords)
+  ? photo.Keywords
+  : photo.Keywords
+    ? [photo.Keywords]
+    : [];
+
+// Related photos — scored by number of shared tags, capped at 6
+const tagSet = new Set(tags.map((t) => t.toLowerCase()));
+const relatedPhotos = tagSet.size === 0
+  ? []
+  : photos
+      .filter((p) => p.slug !== photo.slug)
+      .map((p) => {
+        const pTags: string[] = Array.isArray(p.Keywords)
+          ? p.Keywords
+          : p.Keywords
+            ? [p.Keywords]
+            : [];
+        const shared = pTags.filter((t) => tagSet.has(t.toLowerCase())).length;
+        return { p, shared };
+      })
+      .filter(({ shared }) => shared > 0)
+      .sort((a, b) => b.shared - a.shared)
+      .slice(0, 6)
+      .map(({ p }) => p);
+
+const hasLocation = photo.latitude && photo.longitude;
+const mapUrl = hasLocation
+  ? `https://www.google.com/maps/@${photo.latitude},${photo.longitude},16z`
+  : null;
+
+const ogSmall = absoluteUrl(photo.smallFile);
+const pageTitle = photo.ImageDescription || (photo.date ? `Photo from ${photo.date}` : `Photo ${photo.slug}`);
+
+// Hero sizing. The frame is as wide as the container allows while the whole photo
+// still fits on screen, so `sizes` mirrors the .hero-frame CSS below and the browser
+// picks the 1200px file whenever that is enough (most portraits, every phone).
+const heroW = photo.ExifImageWidth || 3;
+const heroH = photo.ExifImageHeight || 2;
+const heroRatio = Number((heroW / heroH).toFixed(4));
+// smallWidth/fileWidth come from the image pipeline (admin/lib/images.mjs); older
+// photos.json files lack them, and the pipeline makes 1200px and 3200px wide files.
+const served = photo as { smallWidth?: number; fileWidth?: number };
+const smallWidth = served.smallWidth || 1200;
+const fullWidth = served.fileWidth || 3200;
+const heroSizes = [
+  `(max-width: 800px) min(100vw - 1.5rem, (100vh - 7rem) * ${heroRatio})`,
+  `min(min(100vw, 1800px) - 3rem, (100vh - 7rem) * ${heroRatio})`,
+].join(', ');
+const heroSrcset = (small?: string, full?: string) =>
+  // srcset splits on spaces, and some file names have them ("DSCF0021 1.jpg").
+  small && full ? `${encodeURI(small)} ${smallWidth}w, ${encodeURI(full)} ${fullWidth}w` : undefined;
+const visibleTitle = photo.ImageDescription || null;
+const cameraLabel = [photo.Make, photo.Model].filter(Boolean).join(' ');
+const summaryItems = [
+  photo.date,
+  cameraLabel,
+  photo.ISO ? `ISO ${photo.ISO}` : null,
+  formatExposureTime(photo.ExposureTime),
+  photo.FocalLength > 0 ? `${photo.FocalLength} mm` : null,
+  photo.FNumber > 0 ? `f/${photo.FNumber}` : null,
+].filter(Boolean);
+const summaryText = summaryItems.join(' / ');
+
+function formatExposureTime(exposureTime?: number) {
+  if (!exposureTime || exposureTime <= 0) return null;
+  if (exposureTime < 1) {
+    return `1/${Math.round(1 / exposureTime)}s`;
+  }
+  return `${exposureTime}s`;
+}
+
+const exposureLabel = formatExposureTime(photo.ExposureTime);
+
+// Time and place, set as a journal line by the Logbook theme (hidden otherwise).
+const placeLine = [shortTime(photo), coordinates(photo)].filter(Boolean).join('  ·  ');
+
+type Rgb = {
+  r: number;
+  g: number;
+  b: number;
+};
+
+function clamp(value: number, min = 0, max = 255) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function normalizeHex(color?: string | null) {
+  if (!color) return null;
+
+  const match = color.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (!match) return null;
+
+  const raw = match[1].toLowerCase();
+  if (raw.length === 3) {
+    return `#${raw.split('').map((char) => char + char).join('')}`;
+  }
+
+  return `#${raw}`;
+}
+
+function hexToRgb(color: string): Rgb {
+  const normalized = normalizeHex(color) || '#000000';
+  const value = normalized.slice(1);
+
+  return {
+    r: parseInt(value.slice(0, 2), 16),
+    g: parseInt(value.slice(2, 4), 16),
+    b: parseInt(value.slice(4, 6), 16),
+  };
+}
+
+function rgbToHex({ r, g, b }: Rgb) {
+  return `#${[r, g, b]
+    .map((channel) => clamp(Math.round(channel)).toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+function rgbChannels(color: string) {
+  const rgb = hexToRgb(color);
+  return `${rgb.r} ${rgb.g} ${rgb.b}`;
+}
+
+function mixColors(base: string, tint: string, amount: number) {
+  const from = hexToRgb(base);
+  const to = hexToRgb(tint);
+
+  return rgbToHex({
+    r: from.r + (to.r - from.r) * amount,
+    g: from.g + (to.g - from.g) * amount,
+    b: from.b + (to.b - from.b) * amount,
+  });
+}
+
+function linearize(channel: number) {
+  const value = channel / 255;
+  return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+}
+
+function luminance(color: string) {
+  const rgb = hexToRgb(color);
+  return (0.2126 * linearize(rgb.r)) + (0.7152 * linearize(rgb.g)) + (0.0722 * linearize(rgb.b));
+}
+
+function contrastRatio(foreground: string, background: string) {
+  const foregroundLuminance = luminance(foreground);
+  const backgroundLuminance = luminance(background);
+  const lighter = Math.max(foregroundLuminance, backgroundLuminance);
+  const darker = Math.min(foregroundLuminance, backgroundLuminance);
+
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function colourfulness(color: string) {
+  const rgb = hexToRgb(color);
+  return (Math.max(rgb.r, rgb.g, rgb.b) - Math.min(rgb.r, rgb.g, rgb.b)) / 255;
+}
+
+function colorDistance(first: string, second: string) {
+  const a = hexToRgb(first);
+  const b = hexToRgb(second);
+
+  return Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b) / 441.67295593;
+}
+
+function ensureContrast(color: string, background: string, minimum: number, towardLight = true) {
+  const target = towardLight ? '#f8fbff' : '#05070c';
+  let candidate = color;
+
+  for (let attempt = 0; attempt < 24; attempt++) {
+    if (contrastRatio(candidate, background) >= minimum) {
+      return candidate;
+    }
+
+    candidate = mixColors(candidate, target, 0.18);
+  }
+
+  return contrastRatio(target, background) > contrastRatio(candidate, background)
+    ? target
+    : candidate;
+}
+
+function buildPalette(colors?: string[]) {
+  const fallback = ['#9fbbdf', '#2c73ca', '#454f16', '#a4ac5c', '#0953b0'];
+  const palette = Array.from(new Set((colors || [])
+    .map((color) => normalizeHex(color))
+    .filter(Boolean) as string[]));
+
+  for (const color of fallback) {
+    if (!palette.includes(color)) {
+      palette.push(color);
+    }
+  }
+
+  return palette.slice(0, 5);
+}
+
+function pickAccentSeed(colors: string[]) {
+  return colors.reduce((best, color) => {
+    const bestScore = colourfulness(best) + (luminance(best) * 0.65);
+    const colorScore = colourfulness(color) + (luminance(color) * 0.65);
+
+    return colorScore > bestScore ? color : best;
+  }, colors[0]);
+}
+
+// The page's base colour: the photo's main colour (colors[0], the largest region
+// of the pipeline's palette) taken down towards near-black until it is as dark
+// as every photo page's background (relative luminance ~0.02), so pages differ
+// in hue, not in how light they are, and light text always reads on them.
+// navigation.js repeats this for the backdrop it shows while a photo opens.
+const PAGE_BASE = '#05070b';
+const PAGE_LUMINANCE = 0.02;
+
+function pageTone(color: string) {
+  for (let amount = 1; amount > 0.05; amount -= 0.01) {
+    const tone = mixColors(PAGE_BASE, color, amount);
+    if (luminance(tone) <= PAGE_LUMINANCE) return tone;
+  }
+  return PAGE_BASE;
+}
+
+function styleFromVars(vars: Record<string, string>) {
+  return Object.entries(vars)
+    .map(([name, value]) => `${name}: ${value}`)
+    .join('; ');
+}
+
+function buildPhotoTheme(colors?: string[], blobSource?: string) {
+  const palette = buildPalette(colors);
+  const main = palette[0];
+  const brightest = palette.reduce((current, color) => luminance(color) > luminance(current) ? color : current, palette[0]);
+  const accentSeed = pickAccentSeed(palette);
+  const accentAltSeed = palette
+    .filter((color) => color !== accentSeed)
+    .sort((first, second) => {
+      const firstScore = colorDistance(first, accentSeed) + (colourfulness(first) * 0.45);
+      const secondScore = colorDistance(second, accentSeed) + (colourfulness(second) * 0.45);
+      return secondScore - firstScore;
+    })[0] || palette[1] || palette[0];
+  const pageBackground = pageTone(main);
+  const pageBackgroundDeep = mixColors(pageBackground, '#020306', 0.3);
+  const surface = mixColors('#0d1219', main, 0.16);
+  const surfaceStrong = mixColors(surface, accentAltSeed, 0.24);
+  const heroBackground = mixColors(surfaceStrong, accentSeed, 0.22);
+  const chartBackground = mixColors(pageBackground, PAGE_BASE, 0.35);
+  const text = ensureContrast(mixColors('#f7f7ff', brightest, 0.08), pageBackgroundDeep, 8, true);
+  const textSoft = ensureContrast(mixColors('#ced7eb', brightest, 0.06), pageBackgroundDeep, 4.8, true);
+  const textMuted = ensureContrast(mixColors('#98a4bb', brightest, 0.05), pageBackgroundDeep, 3.2, true);
+  const accent = ensureContrast(mixColors(accentSeed, '#f6f9ff', 0.16), pageBackgroundDeep, 4.5, true);
+  const accentAlt = ensureContrast(mixColors(accentAltSeed, '#f6f9ff', 0.18), pageBackgroundDeep, 3.6, true);
+  const border = ensureContrast(mixColors(main, '#e4ecff', 0.28), surfaceStrong, 3, true);
+  const chromeColor = mixColors(pageBackgroundDeep, accent, 0.08);
+  const histogramColors = {
+    r: ensureContrast(mixColors('#e45b55', accent, 0.1), chartBackground, 3, true),
+    g: ensureContrast(mixColors('#70cb77', palette[4] || accentAlt, 0.16), chartBackground, 3, true),
+    b: ensureContrast(mixColors('#4d9fff', accentAlt, 0.12), chartBackground, 3, true),
+  };
+
+  return {
+    heroBackground,
+    chromeColor,
+    histogramColors,
+    cssVars: styleFromVars({
+      '--photo-theme-blob': blobSource ? `url("${blobSource}")` : 'none',
+      // Background glows, strongest first: the main colour, then the accents.
+      '--photo-theme-primary-rgb': rgbChannels(main),
+      '--photo-theme-secondary-rgb': rgbChannels(accentSeed),
+      '--photo-theme-tertiary-rgb': rgbChannels(accentAltSeed),
+      '--photo-theme-bg': pageBackground,
+      '--photo-theme-bg-rgb': rgbChannels(pageBackground),
+      '--photo-theme-bg-deep': pageBackgroundDeep,
+      '--photo-theme-bg-deep-rgb': rgbChannels(pageBackgroundDeep),
+      '--photo-theme-surface': surface,
+      '--photo-theme-surface-rgb': rgbChannels(surface),
+      '--photo-theme-surface-strong': surfaceStrong,
+      '--photo-theme-surface-strong-rgb': rgbChannels(surfaceStrong),
+      '--photo-theme-hero-bg': heroBackground,
+      '--photo-theme-hero-bg-rgb': rgbChannels(heroBackground),
+      '--photo-theme-chart-bg': chartBackground,
+      '--photo-theme-chart-bg-rgb': rgbChannels(chartBackground),
+      '--photo-theme-text': text,
+      '--photo-theme-text-soft': textSoft,
+      '--photo-theme-text-muted': textMuted,
+      '--photo-theme-accent': accent,
+      '--photo-theme-accent-rgb': rgbChannels(accent),
+      '--photo-theme-accent-alt': accentAlt,
+      '--photo-theme-accent-alt-rgb': rgbChannels(accentAlt),
+      '--photo-theme-border': border,
+      '--photo-theme-border-rgb': rgbChannels(border),
+    }),
+  };
+}
+
+const photoTheme = buildPhotoTheme(photo.colors, photo.lqip || photo.smallFile);
+---
+
+<Layout
+  title={titleFor(pageTitle)}
+  description={[visibleTitle, summaryText, tags.length ? tags.join(', ') : null].filter(Boolean).join(' · ')}
+  ogImage={ogSmall}
+  ogUrl={absoluteUrl(`/photo/${photo.slug}/`)}
+  ogWidth={photo.ExifImageWidth}
+  ogHeight={photo.ExifImageHeight}
+  themeColor={photoTheme.chromeColor}
+  bodyClass="photo-theme"
+  bodyStyle={photoTheme.cssVars}
+>
+  <Fragment slot="head">
+    {/* Don't paint (or start the page transition) before the photo's frame exists. */}
+    <link rel="expect" href="#photo-hero" blocking="render" />
+    {photo.smallAvif
+      ? <link rel="preload" as="image" href={photo.smallAvif} type="image/avif" fetchpriority="high" />
+      : photo.smallFile && <link rel="preload" as="image" href={photo.smallFile} fetchpriority="high" />}
+  </Fragment>
+  <article class="photo-page" data-studio-key={import.meta.env.DEV ? photo.smallFile.replace(/^\//, '') : undefined}>
+    <h1 class="sr-only">{pageTitle}</h1>
+  <div class="hero-wrap" style={`--hero-ratio: ${heroRatio}`}>
+    <div class="hero-frame" id="photo-hero" data-photo-slug={photo.slug}>
+      {photo.lqip && (
+        <img
+          class="hero-lqip"
+          src={photo.lqip}
+          alt=""
+          aria-hidden="true"
+          width={photo.ExifImageWidth}
+          height={photo.ExifImageHeight}
+        />
+      )}
+      {photo.smallFile && (
+        <picture class="hero-preview" aria-hidden="true">
+          {photo.smallAvif && <source srcset={encodeURI(photo.smallAvif)} type="image/avif" />}
+          <img
+            class="hero-preview-image"
+            src={photo.smallFile}
+            alt=""
+            width={photo.ExifImageWidth}
+            height={photo.ExifImageHeight}
+            decoding="sync"
+            fetchpriority="high"
+          />
+        </picture>
+      )}
+      <picture class="hero-full">
+        {photo.avif && <source srcset={heroSrcset(photo.smallAvif, photo.avif) || encodeURI(photo.avif)} sizes={heroSizes} type="image/avif" />}
+        <img
+          class="hero-image"
+          src={photo.file}
+          srcset={heroSrcset(photo.smallFile, photo.file)}
+          sizes={heroSizes}
+          alt={altText(photo)}
+          width={photo.ExifImageWidth}
+          height={photo.ExifImageHeight}
+          decoding="async"
+          loading="eager"
+        />
+      </picture>
+    </div>
+    {prevPhoto && (
+      <a
+        href={`/photo/${prevPhoto.slug}/`}
+        class="photo-nav photo-nav-prev"
+        data-photo-slug={prevPhoto.slug}
+        aria-label="Previous photo"
+      >
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+      </a>
+    )}
+    {nextPhoto && (
+      <a
+        href={`/photo/${nextPhoto.slug}/`}
+        class="photo-nav photo-nav-next"
+        data-photo-slug={nextPhoto.slug}
+        aria-label="Next photo"
+      >
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+      </a>
+    )}
+  </div>
+
+  <div class="info-rail">
+    <div class="caption-copy">
+      {visibleTitle && <p class="description">
+        {photo.unsplashId && /^[\w-]{11}$/.test(photo.unsplashId)
+          ? <a href={`https://unsplash.com/photos/${photo.unsplashId}`}>{visibleTitle}</a>
+          : visibleTitle}
+      </p>}
+      {summaryText && <p class="summary-line">{summaryText}</p>}
+      {placeLine && <p class="place-line">{placeLine}</p>}
+    </div>
+
+    <div class="actions">
+      <div class="links">
+        <a href={photo.file} target="_blank" rel="noreferrer">Open full size</a>
+        <a href="/" data-gallery-back-link data-photo-slug={photo.slug} data-default-href="/">Back to gallery</a>
+        {mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer">Open map</a>}
+      </div>
+    </div>
+  </div>
+
+  <div class="capture-layout">
+    <section class="section section-histogram">
+      <h2>Histogram</h2>
+      <div class="histogram-wrap">
+        <Histogram histograms={photo.histograms} channelColors={photoTheme.histogramColors} />
+      </div>
+    </section>
+
+    <aside class="section section-details">
+      <h2>Capture</h2>
+      <div class="capture-meta">
+        <dl class="dl">
+          {photo.date && (
+            <div><dt>Date</dt><dd>{photo.date}</dd></div>
+          )}
+          {photo.time && (
+            <div><dt>Time</dt><dd>{photo.time}</dd></div>
+          )}
+          {cameraLabel && (
+            <div><dt>Camera</dt><dd>{cameraLabel}</dd></div>
+          )}
+          {photo.ISO && (
+            <div><dt>ISO</dt><dd>{photo.ISO}</dd></div>
+          )}
+          {exposureLabel && (
+            <div><dt>Exposure</dt><dd>{exposureLabel}</dd></div>
+          )}
+          {photo.FNumber > 0 && (
+            <div><dt>Aperture</dt><dd>f/{photo.FNumber}</dd></div>
+          )}
+          {photo.FocalLength > 0 && (
+            <div><dt>Focal length</dt><dd>{photo.FocalLength} mm</dd></div>
+          )}
+          {photo.ExposureProgram && (
+            <div><dt>Exposure mode</dt><dd>{photo.ExposureProgram}</dd></div>
+          )}
+          {photo.MeteringMode && (
+            <div><dt>Metering</dt><dd>{photo.MeteringMode}</dd></div>
+          )}
+          {photo.WhiteBalance && (
+            <div><dt>White balance</dt><dd>{photo.WhiteBalance}</dd></div>
+          )}
+          {mapUrl && (
+            <div><dt>Location</dt><dd><a href={mapUrl} target="_blank" rel="noreferrer">Open in Google Maps</a></dd></div>
+          )}
+        </dl>
+        {(photo.colors?.length || tags.length > 0) && (
+          <div class="supplemental-meta">
+            {photo.colors?.length > 0 && (
+              <div class="meta-row">
+                <span class="meta-label">Palette</span>
+                <div class="palette" aria-label="Dominant colours">
+                  {photo.colors.map((color: string) => (
+                    <span class="palette-swatch" title={color} style={`background: ${color}`}></span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {tags.length > 0 && (
+              <div class="meta-row">
+                <span class="meta-label">Tags</span>
+                <ul class="tag-links">
+                  {tags.map((tag) => (
+                    <li><a href={`/tags/${encodeURIComponent(tag)}/`}>{tag}</a></li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </aside>
+  </div>
+  </article>
+
+  {relatedPhotos.length > 0 && (
+    <section class="related-section">
+      <h2 class="related-heading">More like this</h2>
+      <div class="gallery gallery--mobile-full related-gallery">
+        {relatedPhotos.map((meta) => (
+          <Preview metadata={meta} />
+        ))}
+      </div>
+    </section>
+  )}
+</Layout>
+
+<script is:inline define:vars={{
+  prevHref: prevPhoto ? `/photo/${prevPhoto.slug}/` : null,
+  nextHref: nextPhoto ? `/photo/${nextPhoto.slug}/` : null,
+  neighbourPreviews: [nextPhoto, prevPhoto].filter((p) => p !== null).map((p) => p.smallAvif || p.smallFile).filter(Boolean),
+}}>
+  // Arrow keys and swipes: same as clicking the prev/next arrow, loading state included.
+  function goTo(href, navSelector) {
+    if (window.galleryNavigating) window.galleryNavigating(document.querySelector(navSelector));
+    window.location.href = href;
+  }
+
+  // Mark full-ready immediately when the image loads — the CSS transition-delay on
+  // hero-preview ensures it never hides before the full image is opaque.
+  var heroWrap = document.querySelector('.hero-wrap');
+
+  function markFullReady() {
+    if (!heroWrap) return;
+    heroWrap.classList.remove('is-full-loading');
+    heroWrap.classList.add('is-full-ready');
+  }
+
+  // Once this photo is in, fetch the next and previous photos' previews (the
+  // pages themselves are prefetched by Layout.astro), so arrow keys and swipes
+  // open on a sharp image rather than the blurred placeholder.
+  var neighboursFetched = false;
+  // Held so the browser can't drop a detached image before it loads.
+  var neighbourImages = [];
+  function prefetchNeighbourPreviews() {
+    if (neighboursFetched) return;
+    neighboursFetched = true;
+    var connection = navigator.connection;
+    if (connection && (connection.saveData || /2g/.test(connection.effectiveType || ''))) return;
+    var load = function() {
+      neighbourPreviews.forEach(function(src) {
+        var img = new Image();
+        img.fetchPriority = 'low';
+        img.decoding = 'async';
+        img.src = src;
+        neighbourImages.push(img);
+      });
+    };
+    if ('requestIdleCallback' in window) window.requestIdleCallback(load, { timeout: 2000 });
+    else window.setTimeout(load, 300);
+  }
+
+  var heroImage = document.querySelector('.hero-image');
+  if (heroImage) {
+    heroImage.addEventListener('load', prefetchNeighbourPreviews, { once: true });
+    if (heroImage.complete) {
+      markFullReady();
+      prefetchNeighbourPreviews();
+    } else {
+      // A thin bar along the photo's bottom edge while the sharp version loads
+      // over the preview (shown only if that takes more than a moment).
+      if (heroWrap) heroWrap.classList.add('is-full-loading');
+      heroImage.addEventListener('load', markFullReady, { once: true });
+      heroImage.addEventListener('error', function() {
+        if (heroWrap) heroWrap.classList.remove('is-full-loading');
+      }, { once: true });
+    }
+  }
+
+  var relatedGalleryFrame = 0;
+
+  function centerRelatedGalleryWidows() {
+    document.querySelectorAll('.related-gallery').forEach(function(gallery) {
+      var items = Array.from(gallery.querySelectorAll('.gallery-link'));
+
+      items.forEach(function(item) {
+        item.style.marginInlineStart = '';
+      });
+
+      if (items.length < 2) return;
+
+      var lastRowTop = items[items.length - 1].offsetTop;
+      var lastRowItems = items.filter(function(item) {
+        return Math.abs(item.offsetTop - lastRowTop) < 2;
+      });
+
+      if (lastRowItems.length === 0 || lastRowItems.length === items.length) return;
+
+      var firstItem = lastRowItems[0];
+      var lastItem = lastRowItems[lastRowItems.length - 1];
+      var galleryRect = gallery.getBoundingClientRect();
+      var firstRect = firstItem.getBoundingClientRect();
+      var lastRect = lastItem.getBoundingClientRect();
+      var leftSpace = firstRect.left - galleryRect.left;
+      var rightSpace = galleryRect.right - lastRect.right;
+      var shift = (rightSpace - leftSpace) / 2;
+
+      if (shift > 0.5) {
+        firstItem.style.marginInlineStart = `${shift}px`;
+      }
+    });
+  }
+
+  function scheduleRelatedGalleryLayout() {
+    if (relatedGalleryFrame) cancelAnimationFrame(relatedGalleryFrame);
+    relatedGalleryFrame = requestAnimationFrame(function() {
+      relatedGalleryFrame = 0;
+      centerRelatedGalleryWidows();
+    });
+  }
+
+  var relatedGalleryObserver = typeof ResizeObserver !== 'undefined'
+    ? new ResizeObserver(scheduleRelatedGalleryLayout)
+    : null;
+
+  document.querySelectorAll('.related-gallery').forEach(function(gallery) {
+    if (relatedGalleryObserver) relatedGalleryObserver.observe(gallery);
+  });
+
+  window.addEventListener('load', scheduleRelatedGalleryLayout);
+  window.addEventListener('resize', scheduleRelatedGalleryLayout, { passive: true });
+  scheduleRelatedGalleryLayout();
+
+  document.addEventListener('keydown', function(e) {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.key === 'ArrowLeft' && prevHref) goTo(prevHref, '.photo-nav-prev');
+    if (e.key === 'ArrowRight' && nextHref) goTo(nextHref, '.photo-nav-next');
+  });
+
+  // Swipe left/right on the photo for next/previous. Vertical scrolling and
+  // two-finger zoom are left to the browser (touch-action: pan-y pinch-zoom).
+  var swipeArea = document.querySelector('.hero-wrap');
+  var swipeStart = null;
+
+  if (swipeArea) {
+    swipeArea.addEventListener('touchstart', function(e) {
+      swipeStart = e.touches.length === 1
+        ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() }
+        : null;
+    }, { passive: true });
+
+    swipeArea.addEventListener('touchmove', function(e) {
+      if (e.touches.length > 1) swipeStart = null;
+    }, { passive: true });
+
+    swipeArea.addEventListener('touchend', function(e) {
+      if (!swipeStart || !e.changedTouches.length) return;
+      var dx = e.changedTouches[0].clientX - swipeStart.x;
+      var dy = e.changedTouches[0].clientY - swipeStart.y;
+      var quick = Date.now() - swipeStart.t < 700;
+      swipeStart = null;
+      if (!quick || Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      if (window.visualViewport && window.visualViewport.scale > 1.05) return;
+      var href = dx < 0 ? nextHref : prevHref;
+      if (!href) return;
+      goTo(href, dx < 0 ? '.photo-nav-next' : '.photo-nav-prev');
+    }, { passive: true });
+  }
+</script>
+
+<style>
+  :global(body.photo-theme) {
+    color: var(--photo-theme-text);
+    background-color: var(--photo-theme-bg);
+    background-image:
+      linear-gradient(160deg, rgb(var(--photo-theme-bg-rgb) / 0.82), rgb(var(--photo-theme-bg-deep-rgb) / 0.94) 54%, rgb(var(--photo-theme-bg-rgb) / 0.98)),
+      radial-gradient(circle at 10% 18%, rgb(var(--photo-theme-primary-rgb) / 0.48), transparent 36%),
+      radial-gradient(circle at 88% 12%, rgb(var(--photo-theme-secondary-rgb) / 0.34), transparent 31%),
+      radial-gradient(circle at 48% 34%, rgb(var(--photo-theme-tertiary-rgb) / 0.22), transparent 42%),
+      linear-gradient(120deg, rgb(var(--photo-theme-accent-rgb) / 0.08), transparent 42%, rgb(var(--photo-theme-accent-alt-rgb) / 0.14)),
+      var(--photo-theme-blob);
+    background-size:
+      auto,
+      94vmax 72vmax,
+      90vmax 68vmax,
+      124vmax 92vmax,
+      auto,
+      cover;
+    background-position:
+      center,
+      left -10vmax top -8vmax,
+      right -10vmax top -4vmax,
+      center top -12vmax,
+      center,
+      center top;
+    background-repeat: no-repeat;
+    background-blend-mode: normal, screen, screen, lighten, soft-light, normal;
+  }
+
+  :global(body.photo-theme .container) {
+    color: var(--photo-theme-text);
+    background: transparent;
+  }
+
+  :global(body.photo-theme .site-header) {
+    border-bottom-color: rgb(var(--photo-theme-border-rgb) / 0.42);
+  }
+
+  :global(body.photo-theme .site-title) {
+    color: var(--photo-theme-text);
+  }
+
+  :global(body.photo-theme .site-nav a),
+  :global(body.photo-theme .footer) {
+    color: var(--photo-theme-text-soft);
+  }
+
+  :global(body.photo-theme .site-nav a:hover) {
+    color: var(--photo-theme-text);
+    text-decoration-color: var(--photo-theme-accent);
+  }
+
+  :global(body.photo-theme .search-btn),
+  :global(body.photo-theme .search-input),
+  :global(body.photo-theme .search-close) {
+    color: var(--photo-theme-text);
+    border-color: rgb(var(--photo-theme-border-rgb) / 0.48);
+    background: linear-gradient(180deg, rgb(var(--photo-theme-surface-rgb) / 0.54), rgb(var(--photo-theme-surface-strong-rgb) / 0.76));
+  }
+
+  :global(body.photo-theme .search-btn:hover) {
+    border-color: rgb(var(--photo-theme-accent-rgb) / 0.64);
+  }
+
+  :global(body.photo-theme .search-shortcut),
+  :global(body.photo-theme .search-suggestion-kind) {
+    border-color: rgb(var(--photo-theme-border-rgb) / 0.38);
+  }
+
+  :global(body.photo-theme .search-input:focus),
+  :global(body.photo-theme .search-close:focus),
+  :global(body.photo-theme .search-btn:focus) {
+    outline-color: var(--photo-theme-accent);
+  }
+
+  :global(body.photo-theme .search-container) {
+    border-color: rgb(var(--photo-theme-border-rgb) / 0.42);
+    background: linear-gradient(180deg, rgb(var(--photo-theme-surface-rgb) / 0.82), rgb(var(--photo-theme-surface-strong-rgb) / 0.9));
+    box-shadow: 0 1.5rem 4rem rgb(var(--photo-theme-shadow-rgb) / 0.32);
+  }
+
+  :global(body.photo-theme .search-status),
+  :global(body.photo-theme .search-suggestion-count),
+  :global(body.photo-theme .footer) {
+    color: var(--photo-theme-text-muted);
+    opacity: 1;
+  }
+
+  :global(body.photo-theme .search-suggestion) {
+    border-color: rgb(var(--photo-theme-border-rgb) / 0.28);
+    background: linear-gradient(180deg, rgb(var(--photo-theme-surface-rgb) / 0.4), rgb(var(--photo-theme-surface-strong-rgb) / 0.54));
+  }
+
+  :global(body.photo-theme .search-suggestion:hover),
+  :global(body.photo-theme .search-suggestion[data-active='true']) {
+    border-color: rgb(var(--photo-theme-accent-rgb) / 0.58);
+    background: linear-gradient(180deg, rgb(var(--photo-theme-surface-rgb) / 0.62), rgb(var(--photo-theme-surface-strong-rgb) / 0.78));
+  }
+
+  .photo-page {
+    display: grid;
+    gap: 0.85rem;
+    color: var(--photo-theme-text);
+  }
+
+  /* The stage spans the container (so prev/next sit beside portraits rather than on
+     them); the frame is exactly the photo's shape, sized so the whole photo is on
+     screen. Keep the max-height in step with heroSizes in the frontmatter. */
+  /* --hero-max-h and --hero-pad-top are site tokens (global.css, themes.css):
+     gallery pages read them too, to send a clicked photo to this spot. */
+  .hero-wrap {
+    position: relative;
+    padding-top: var(--hero-pad-top);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    touch-action: pan-y pinch-zoom;
+  }
+
+  .place-line {
+    display: none;
+  }
+
+  .hero-frame {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    width: min(100%, calc(var(--hero-max-h) * var(--hero-ratio)));
+    aspect-ratio: var(--hero-ratio);
+    background: var(--photo-theme-hero-bg);
+    box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.28);
+  }
+
+  .hero-preview,
+  .hero-full,
+  .hero-lqip,
+  .hero-preview-image,
+  .hero-image {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .hero-lqip {
+    filter: blur(1.25rem);
+    transform: scale(1.1);
+    z-index: 1;
+  }
+
+  .hero-preview {
+    z-index: 2;
+    pointer-events: none;
+    opacity: 1;
+    transition: opacity 0.16s ease-out;
+  }
+
+  .hero-full {
+    z-index: 3;
+    opacity: 0;
+    transition: opacity 0.22s ease-out;
+  }
+
+  .hero-wrap.is-full-ready .hero-full {
+    opacity: 1;
+  }
+
+  .hero-frame::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 4;
+    height: 2px;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(90deg, transparent, var(--photo-theme-accent) 50%, transparent) 0 0 / 40% 100% no-repeat;
+    transition: opacity 0.2s ease;
+  }
+
+  .hero-wrap.is-full-loading .hero-frame::after {
+    opacity: 0.85;
+    transition-delay: 0.4s;
+    animation: hero-loading 1.3s ease-in-out infinite;
+  }
+
+  @keyframes hero-loading {
+    from { background-position: -70% 0; }
+    to { background-position: 170% 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero-wrap.is-full-loading .hero-frame::after {
+      animation: none;
+      background-size: 100% 100%;
+      opacity: 0.5;
+    }
+  }
+
+  /* Only hide the preview AFTER the full image has fully faded in (0.24s delay).
+     This ensures the preview is never removed while the full image is still transparent,
+     preventing any blank/background bleed between the two layers. */
+  .hero-wrap.is-full-ready .hero-preview {
+    opacity: 0;
+    transition-delay: 0.24s;
+  }
+
+  .page-title {
+    margin: 0;
+  }
+
+  .info-rail {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.8rem 1.5rem;
+    align-items: start;
+    padding: 0.25rem 0 1rem;
+    border-bottom: 1px solid rgb(var(--photo-theme-border-rgb) / 0.32);
+  }
+
+  .caption-copy {
+    min-width: 0;
+  }
+
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: start;
+  }
+
+  .summary-line {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.6;
+    color: var(--photo-theme-text-soft);
+  }
+
+  .links {
+    display: flex;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+  }
+
+  .links a {
+    text-decoration-thickness: 2px;
+    text-decoration-line: underline;
+    text-underline-offset: 2px;
+    text-decoration-color: rgb(var(--photo-theme-accent-rgb) / 0.72);
+    color: var(--photo-theme-text-soft);
+    white-space: nowrap;
+  }
+
+  .links a:hover {
+    text-decoration-thickness: 3px;
+    color: var(--photo-theme-text);
+  }
+
+  .description {
+    font-size: 1rem;
+    line-height: 1.55;
+    max-width: 52ch;
+    margin: 0;
+  }
+
+  .capture-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(18rem, 0.95fr);
+    gap: 1.25rem 2rem;
+    align-items: start;
+  }
+
+  .section {
+    min-width: 0;
+    overflow: hidden;
+    padding-top: 0.15rem;
+  }
+
+  .section h2 {
+    margin-top: 0;
+    margin-bottom: 0.75rem;
+    border-bottom-color: rgb(var(--photo-theme-border-rgb) / 0.36);
+    color: var(--photo-theme-text);
+  }
+
+  .histogram-wrap {
+    max-width: 100%;
+    overflow: hidden;
+    padding: 0.75rem 0.8rem;
+    background: linear-gradient(180deg, rgb(var(--photo-theme-chart-bg-rgb) / 0.96), rgb(var(--photo-theme-surface-rgb) / 0.86));
+    border: 1px solid rgb(var(--photo-theme-border-rgb) / 0.42);
+    border-radius: 14px;
+    box-shadow: inset 0 1px 0 rgb(var(--photo-theme-accent-rgb) / 0.06), 0 18px 44px rgb(0 0 0 / 0.18);
+  }
+
+  .histogram-wrap :global(.histogram) {
+    background: var(--photo-theme-chart-bg);
+    border-radius: 10px;
+  }
+
+  .capture-meta {
+    display: grid;
+    gap: 0.6rem;
+  }
+
+  .dl {
+    margin: 0;
+    padding: 0;
+  }
+
+  .dl div {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.35rem 0;
+    border-bottom: 1px solid rgb(var(--photo-theme-border-rgb) / 0.24);
+    gap: 1rem;
+  }
+
+  .dl div dt {
+    color: var(--photo-theme-text-muted);
+    white-space: nowrap;
+  }
+
+  .dl div dd {
+    margin: 0;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    max-width: 16rem;
+  }
+
+  .dl div dd a {
+    text-decoration-thickness: 1px;
+    text-decoration-color: rgb(var(--photo-theme-accent-rgb) / 0.72);
+    text-underline-offset: 2px;
+  }
+
+  .meta-row {
+    display: grid;
+    grid-template-columns: 4.5rem 1fr;
+    gap: 0.75rem;
+    align-items: start;
+    padding: 0.55rem 0 0;
+  }
+
+  .meta-label {
+    color: var(--photo-theme-text-muted);
+    white-space: nowrap;
+  }
+
+  .palette {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    padding-top: 0.08rem;
+  }
+
+  .palette-swatch {
+    display: inline-block;
+    width: 0.9rem;
+    height: 0.9rem;
+    border: 1px solid rgb(var(--photo-theme-border-rgb) / 0.5);
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.12);
+  }
+
+  .tag-links {
+    all: unset;
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.6rem;
+  }
+
+  .tag-links li {
+    display: inline;
+  }
+
+  .tag-links a {
+    text-decoration-thickness: 1px;
+    text-decoration-color: rgb(var(--photo-theme-accent-alt-rgb) / 0.5);
+    text-underline-offset: 2px;
+    color: var(--photo-theme-text-soft);
+  }
+
+  @media (max-width: 900px) {
+    .info-rail,
+    .capture-layout {
+      grid-template-columns: 1fr;
+    }
+
+    .actions {
+      justify-content: flex-start;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .photo-page {
+      gap: 1rem;
+    }
+
+    .info-rail {
+      gap: 0.6rem;
+      padding-bottom: 0.85rem;
+    }
+
+    .links {
+      font-size: 0.875rem;
+    }
+
+    .dl div {
+      align-items: baseline;
+    }
+
+    .dl div dd {
+      max-width: 11rem;
+    }
+
+    .meta-row {
+      grid-template-columns: 1fr;
+      gap: 0.35rem;
+    }
+  }
+
+  /* Prev/next navigation */
+
+  .photo-nav {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: clamp(3rem, 12%, 6rem);
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    text-decoration: none;
+    opacity: 0;
+    transition: opacity 0.18s ease, background 0.18s ease;
+  }
+
+  .photo-nav-prev {
+    left: 0;
+    background: linear-gradient(to right, rgb(0 0 0 / 0.32) 0%, transparent 100%);
+  }
+
+  .photo-nav-next {
+    right: 0;
+    background: linear-gradient(to left, rgb(0 0 0 / 0.32) 0%, transparent 100%);
+  }
+
+  .hero-wrap:hover .photo-nav,
+  .photo-nav:focus-visible {
+    opacity: 1;
+  }
+
+  .photo-nav svg {
+    filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.6));
+  }
+
+  /* Always show on touch devices */
+  @media (hover: none) {
+    .photo-nav {
+      opacity: 0.7;
+      width: clamp(2.5rem, 10%, 4rem);
+    }
+  }
+
+  /* Related photos */
+
+  .related-section {
+    margin-top: 2rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid rgb(var(--photo-theme-border-rgb) / 0.32);
+  }
+
+  .related-heading {
+    color: var(--photo-theme-text);
+    margin-top: 0;
+    margin-bottom: 0.75rem;
+    border-bottom-color: rgb(var(--photo-theme-border-rgb) / 0.36);
+  }
+</style>

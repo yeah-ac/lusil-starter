@@ -1,0 +1,23 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { albums } from '../../utils/data';
+import { pageTitle } from '../../utils/site.mjs';
+---
+<Layout title={pageTitle('Albums')}>
+  <h1 class="title">Albums</h1>
+  <div class="albums">
+    {albums.map(({ id, title, items, range }) => (
+      <a href={`/albums/${id}/`}>
+        <img loading="lazy" src={items[0].smallFile} alt="" />
+        <h2>{title}</h2>
+        <p>{[range, `${items.length} ${items.length === 1 ? 'photo' : 'photos'}`].filter(Boolean).join(' · ')}</p>
+      </a>
+    ))}
+  </div>
+</Layout>
+<style>
+  .albums { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr)); gap:2rem }
+  img { width:100%; aspect-ratio:3/2; object-fit:cover }
+  h2 { margin:.75rem 0 .25rem }
+  p { opacity:.75 }
+</style>

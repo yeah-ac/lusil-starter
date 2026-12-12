@@ -1,0 +1,108 @@
+---
+import { altText, coordinates, shortTime } from '../utils/photo-labels';
+import { siteTheme } from '../utils/site-themes.mjs';
+import { studio } from '../utils/data';
+
+interface Props {
+  metadata: {
+    slug: string;
+    smallFile: string;
+    smallAvif?: string;
+    ExifImageWidth: number;
+    ExifImageHeight: number;
+    ImageDescription?: string;
+    Keywords?: string[] | string;
+    date?: string;
+    time?: string;
+    latitude?: number | string;
+    longitude?: number | string;
+    colors?: string[];
+  };
+}
+
+const { metadata } = Astro.props;
+const href = `/photo/${metadata.slug}/`;
+const w = metadata.ExifImageWidth || 3;
+const h = metadata.ExifImageHeight || 2;
+const ratio = `${w} / ${h}`;
+const ratioNum = (w / h).toFixed(4);
+// The tile's dominant colour is the placeholder; a per-tile blurred data-URI
+// image was ~35% of /all's HTML.
+const bgColor = metadata.colors?.[0] || '#2a2440';
+// Extra data only the chosen theme uses (all of it on the dev server, where
+// Studio previews themes with ?theme=).
+const theme = import.meta.env.DEV ? 'all' : siteTheme(studio).id;
+const wants = (id: string) => theme === 'all' || theme === id;
+---
+
+<a
+  href={href}
+  class="gallery-link"
+  data-photo-slug={metadata.slug}
+  data-tone={wants('ambient') ? bgColor : undefined}
+  data-caption={wants('ambient') ? metadata.ImageDescription || metadata.date || undefined : undefined}
+  data-when={wants('logbook') ? [shortTime(metadata), coordinates(metadata)].filter(Boolean).join('\n') || undefined : undefined}
+  style={`--aspect-ratio: ${ratio}; --aspect-ratio-num: ${ratioNum}; background-color: ${bgColor}`}
+>
+  <picture>
+    {metadata.smallAvif && <source srcset={encodeURI(metadata.smallAvif)} type="image/avif" />}
+    <img
+      class="preview-image"
+      src={metadata.smallFile}
+      alt={altText(metadata)}
+      loading="lazy"
+      decoding="async"
+      width={metadata.ExifImageWidth}
+      height={metadata.ExifImageHeight}
+    />
+  </picture>
+</a>
+
+<style>
+  /* Justified rows: each tile grows in proportion to its aspect ratio, so every
+     tile in a row ends up the same height and keeps the photo's exact shape (no
+     letterboxing). The row-height variable is the target; full rows come out a
+     little taller, and the last row stays at the target (see .gallery::after). */
+  .gallery-link {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    flex-grow: var(--aspect-ratio-num, 1.5);
+    flex-shrink: 1;
+    flex-basis: calc(var(--aspect-ratio-num, 1.5) * var(--gallery-row-height, 15rem));
+    aspect-ratio: var(--aspect-ratio, 3 / 2);
+    /* Only a row cut short by a wide photo wrapping stretches this far; past it the
+       tile crops a little rather than becoming huge. */
+    max-height: calc(var(--gallery-row-height, 15rem) * 2);
+  }
+
+  picture {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .preview-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: opacity 0.2s ease;
+  }
+
+  .gallery-link:hover .preview-image {
+    opacity: 0.85;
+  }
+
+  .gallery-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  @media (max-width: 640px) {
+    :global(.gallery--mobile-full) .gallery-link {
+      flex: 0 0 100%;
+      max-height: none;
+    }
+  }
+</style>

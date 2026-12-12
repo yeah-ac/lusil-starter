@@ -1,0 +1,72 @@
+---
+/**
+ * RGB histogram drawn as one inline SVG (three filled areas, blended with
+ * `screen` so overlaps lighten like a camera's histogram). Replaces a
+ * 256-row charts.css table that cost ~68 KB of inline styles per photo page.
+ */
+interface Props {
+  histograms: number[][] | null;
+  channelColors?: {
+    r?: string;
+    g?: string;
+    b?: string;
+  };
+}
+
+const { histograms, channelColors } = Astro.props;
+
+const colors = {
+  r: channelColors?.r || 'rgb(229 57 53)',
+  g: channelColors?.g || 'rgb(67 160 71)',
+  b: channelColors?.b || 'rgb(30 136 229)',
+};
+
+const HEIGHT = 100;
+const channels = Array.isArray(histograms) && histograms.length >= 3 ? histograms.slice(0, 3) : null;
+const max = channels ? Math.max(...channels.flat()) : 0;
+
+function areaPath(values: number[]) {
+  const last = values.length - 1;
+  const points = values
+    .map((value, x) => `${x} ${(HEIGHT - (value / max) * HEIGHT).toFixed(1)}`)
+    .join('L');
+  return `M0 ${HEIGHT}L${points}L${last} ${HEIGHT}Z`;
+}
+
+const paths = channels && max > 0
+  ? [
+      { d: areaPath(channels[0]), fill: colors.r },
+      { d: areaPath(channels[1]), fill: colors.g },
+      { d: areaPath(channels[2]), fill: colors.b },
+    ]
+  : [];
+const width = channels ? channels[0].length - 1 : 255;
+---
+
+{paths.length > 0 && (
+  <svg
+    class="histogram"
+    viewBox={`0 0 ${width} ${HEIGHT}`}
+    preserveAspectRatio="none"
+    role="img"
+    aria-label="RGB histogram"
+  >
+    {paths.map((path) => (
+      <path d={path.d} fill={path.fill} />
+    ))}
+  </svg>
+)}
+
+<style>
+  .histogram {
+    display: block;
+    width: 100%;
+    height: 150px;
+    isolation: isolate;
+  }
+
+  .histogram path {
+    mix-blend-mode: screen;
+    opacity: 0.78;
+  }
+</style>

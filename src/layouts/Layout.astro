@@ -1,0 +1,1473 @@
+---
+import '../styles/global.css';
+import '../styles/fonts.css';
+import '../styles/themes.css';
+import { studio, albums } from '../utils/data';
+import { siteTheme } from '../utils/site-themes.mjs';
+import { site, footerText, absoluteUrl } from '../utils/site.mjs';
+import navigationSource from '../scripts/navigation.js?raw';
+
+interface Props {
+  title: string;
+  description?: string;
+  ogImage?: string;
+  ogUrl?: string;
+  ogWidth?: number;
+  ogHeight?: number;
+  themeColor?: string;
+  bodyClass?: string;
+  bodyStyle?: string;
+}
+
+const {
+  title,
+  description = site.description,
+  ogImage,
+  ogUrl,
+  ogWidth,
+  ogHeight,
+  themeColor = '#1a1628',
+  bodyClass,
+  bodyStyle,
+} = Astro.props;
+
+type Link = { label: string; href: string };
+const nav: Link[] = site.nav ?? [
+  { href: '/all/', label: 'All' },
+  ...(albums.length ? [{ href: '/albums/', label: 'Albums' }] : []),
+  ...(site.showLocations ? [{ href: '/map/', label: 'Map' }] : []),
+  ...(site.about?.trim() ? [{ href: '/about/', label: 'About' }] : []),
+];
+const links: Link[] = site.links ?? [];
+const missing = /^\/404(?:\.html|\/)?$/.test(Astro.url.pathname);
+const canonical = missing ? '' : absoluteUrl(Astro.url.pathname.replace(/\/?$/, '/'));
+
+// The theme is chosen in Lusil Studio (Settings → Site theme) and stored in
+// studio.json, so every page is built in it; visitors don't pick one.
+const theme = siteTheme(studio);
+// Light themes keep the browser chrome on the wall colour, not the photo tint.
+const chromeColor = theme.chrome || themeColor;
+// Inlined into every page, so drop its whole-line comments and indentation.
+const navigationScript = navigationSource
+  .split('\n')
+  .map((line) => line.trim())
+  .filter((line) => line && !line.startsWith('//'))
+  .join('\n');
+---
+
+<!doctype html>
+<html lang={site.lang} data-theme={theme.id}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {canonical && <link rel="canonical" href={canonical} />}
+    {missing && <meta name="robots" content="noindex" />}
+    {ogImage && <meta name="twitter:card" content="summary_large_image" />}
+    <link rel="icon" href="/favicon.svg" />
+    {ogImage && (
+      <>
+        <meta property="og:image" content={ogImage} />
+        {ogWidth && <meta property="og:image:width" content={String(ogWidth)} />}
+        {ogHeight && <meta property="og:image:height" content={String(ogHeight)} />}
+        <meta property="og:image:type" content="image/jpeg" />
+      </>
+    )}
+    {(ogUrl || canonical) && <meta property="og:url" content={ogUrl || canonical} />}
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content={chromeColor} />
+    <meta name="msapplication-navbutton-color" content={chromeColor} />
+    {(theme.fonts || []).map((font) => (
+      <link rel="preload" as="font" type="font/woff2" href={font.file} crossorigin />
+    ))}
+    {import.meta.env.DEV && (
+      <script is:inline>
+        // Dev server only: ?theme=<id> previews a theme from Lusil Studio
+        // without choosing it. Production pages ignore the parameter.
+        (function () {
+          var id = new URLSearchParams(location.search).get('theme');
+          if (id) document.documentElement.dataset.theme = id;
+        })();
+      </script>
+    )}
+    <slot name="head" />
+    <script is:inline set:html={navigationScript} />
+    <script type="speculationrules" is:inline>
+      {
+        "prefetch": [
+          {
+            "source": "document",
+            "where": {
+              "selector_matches": "a[data-photo-slug][href^='/photo/']"
+            },
+            "eagerness": "moderate"
+          },
+          {
+            "source": "document",
+            "where": {
+              "selector_matches": "a.photo-nav[href^='/photo/']"
+            },
+            "eagerness": "eager"
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body class:list={[bodyClass]} style={bodyStyle}>
+    <div class="nav-progress" aria-hidden="true"></div>
+    <div class="container">
+      <header class="site-header">
+        <a href="/" class="site-title">{site.name}</a>
+        <nav class="site-nav">
+          {nav.map(link => <a href={link.href}>{link.label}</a>)}
+          <button id="search-toggle" class="search-btn" aria-label="Open search" aria-controls="search-container" aria-haspopup="dialog" aria-expanded="false" type="button">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <span>Search</span>
+            <span class="search-shortcut">/</span>
+          </button>
+        </nav>
+      </header>
+      <div id="search-container" class="search-container" role="dialog" aria-modal="false" aria-label="Search photos" hidden>
+        <div class="search-panel">
+          <div class="search-row">
+            <label class="sr-only" for="site-search">Search photos</label>
+            <input
+              id="site-search"
+              class="search-input"
+              type="search"
+              name="q"
+              placeholder="Search tags, places, people, dates, or camera"
+              autocomplete="off"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded="false"
+              aria-controls="search-suggestions search-results"
+              aria-describedby="search-assist search-status"
+              spellcheck="false"
+            />
+            <button id="search-close" class="search-close" type="button">Close</button>
+          </div>
+          <div class="search-autocomplete">
+            <ul id="search-suggestions" class="search-suggestions" role="listbox" aria-label="Search suggestions" hidden></ul>
+          </div>
+          <p id="search-status" class="search-status">Search across the gallery by tag, caption, date, or camera.</p>
+          <ul id="search-results" class="search-results" aria-live="polite"></ul>
+        </div>
+      </div>
+      <main class="main">
+        <slot />
+      </main>
+      <footer class="footer">
+        {footerText()}
+        {links.map(link => <a class="profile-link" href={link.href} rel="me">{link.label}</a>)}
+      </footer>
+    </div>
+    <span id="page-end" hidden></span>
+    <script is:inline>
+      document.addEventListener('DOMContentLoaded', function() {
+        var toggle = document.getElementById('search-toggle');
+        var container = document.getElementById('search-container');
+        var closeButton = document.getElementById('search-close');
+        var input = document.getElementById('site-search');
+        var suggestions = document.getElementById('search-suggestions');
+        var results = document.getElementById('search-results');
+        var status = document.getElementById('search-status');
+        var loadingPromise = null;
+        var index = null;
+        var autocompleteIndex = null;
+        var activeSuggestionIndex = -1;
+        var currentSuggestions = [];
+        var MAX_RESULTS = 24;
+        var MAX_SUGGESTIONS = 8;
+        var GALLERY_CONTEXT_KEY = 'gallery:last-context';
+        var PHOTO_SOURCE_KEY = 'gallery:photo-source';
+        var PENDING_SCROLL_KEY = 'gallery:pending-scroll';
+        var restoreScrollTarget = null;
+        var prefetchedPhotoPages = Object.create(null);
+        var photoPrefetchObserver = null;
+        var MAX_AUTO_PHOTO_PREFETCH = 24;
+        var autoPrefetchCount = 0;
+        // Chromium prefetches photo pages itself from the speculation rules in
+        // <head> (on hover, or on press on touch screens), so this script only
+        // prefetches for the other browsers.
+        var hasSpeculationRules =
+          typeof HTMLScriptElement !== 'undefined' &&
+          typeof HTMLScriptElement.supports === 'function' &&
+          HTMLScriptElement.supports('speculationrules');
+
+        function normalise(value) {
+          return (value || '')
+            .toLowerCase()
+            .normalize('NFKD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-z0-9\s]+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+        }
+
+        function escapeHtml(value) {
+          return (value || '').replace(/[&<>"']/g, function(char) {
+            return {
+              '&': '&amp;',
+              '<': '&lt;',
+              '>': '&gt;',
+              '"': '&quot;',
+              "'": '&#39;'
+            }[char];
+          });
+        }
+
+        function currentUrl() {
+          return window.location.pathname + window.location.search + window.location.hash;
+        }
+
+        function currentScrollY() {
+          return window.scrollY || window.pageYOffset || 0;
+        }
+
+        function canPrefetchPhotoPages() {
+          var connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+
+          if (!connection) return true;
+          if (connection.saveData) return false;
+
+          return connection.effectiveType !== 'slow-2g' && connection.effectiveType !== '2g';
+        }
+
+        function normalisePhotoHref(value) {
+          if (!value) return null;
+
+          try {
+            var url = new URL(value, window.location.origin);
+            if (url.origin !== window.location.origin || url.pathname.indexOf('/photo/') !== 0) {
+              return null;
+            }
+
+            return url.pathname + url.search;
+          } catch (error) {
+            return null;
+          }
+        }
+
+        // A plain fetch puts the page in the HTTP cache, where public/_headers
+        // keeps photo pages fresh for five minutes, so the click that follows is
+        // answered without going back to the network. (Safari ignores
+        // <link rel="prefetch">.)
+        function prefetchPhotoPage(value, background) {
+          if (hasSpeculationRules || !canPrefetchPhotoPages()) return;
+
+          var url = normalisePhotoHref(value);
+          if (!url || prefetchedPhotoPages[url]) return;
+
+          prefetchedPhotoPages[url] = true;
+
+          if (typeof window.fetch !== 'function') return;
+          window.fetch(url, {
+            credentials: 'same-origin',
+            priority: background ? 'low' : 'auto',
+          }).catch(function() {
+            // Let a failed prefetch be retried on the next hover.
+            delete prefetchedPhotoPages[url];
+          });
+        }
+
+        function schedulePhotoPrefetch(value) {
+          if (hasSpeculationRules || !canPrefetchPhotoPages()) return;
+
+          var url = normalisePhotoHref(value);
+          if (!url || prefetchedPhotoPages[url]) return;
+
+          if ('requestIdleCallback' in window) {
+            window.requestIdleCallback(function() {
+              prefetchPhotoPage(url, true);
+            }, { timeout: 1200 });
+            return;
+          }
+
+          window.setTimeout(function() {
+            prefetchPhotoPage(url, true);
+          }, 180);
+        }
+
+        function findPhotoLink(target) {
+          if (!target || typeof target.closest !== 'function') return null;
+          return target.closest('a[data-photo-slug][href^="/photo/"]');
+        }
+
+        function observePhotoLinks(scope) {
+          if (!photoPrefetchObserver || !scope || typeof scope.querySelectorAll !== 'function') return;
+
+          var photoLinks = scope.querySelectorAll('a[data-photo-slug][href^="/photo/"]');
+          for (var i = 0; i < photoLinks.length; i++) {
+            var link = photoLinks[i];
+            if (link.dataset.prefetchObserved === 'true') continue;
+
+            link.dataset.prefetchObserved = 'true';
+            photoPrefetchObserver.observe(link);
+          }
+        }
+
+        function isGalleryPath(pathname) {
+          return pathname === '/' || pathname === '/all' || pathname === '/all/' || pathname.indexOf('/tags/') === 0;
+        }
+
+        function isGalleryUrl(value) {
+          if (!value) return false;
+          try {
+            var url = new URL(value, window.location.origin);
+            return url.origin === window.location.origin && isGalleryPath(url.pathname);
+          } catch (error) {
+            return false;
+          }
+        }
+
+        function isGalleryReferrer(value) {
+          if (!value) return false;
+          try {
+            var referrerUrl = new URL(value);
+            return referrerUrl.origin === window.location.origin && isGalleryPath(referrerUrl.pathname);
+          } catch (error) {
+            return false;
+          }
+        }
+
+        function readSession(key) {
+          try {
+            var raw = sessionStorage.getItem(key);
+            return raw ? JSON.parse(raw) : null;
+          } catch (error) {
+            return null;
+          }
+        }
+
+        function writeSession(key, value) {
+          try {
+            sessionStorage.setItem(key, JSON.stringify(value));
+          } catch (error) {
+            // Ignore session storage failures.
+          }
+        }
+
+        function updateSearchState(isOpen) {
+          document.body.classList.toggle('search-open', Boolean(isOpen));
+        }
+
+        function isSearchOpen() {
+          return Boolean(container && !container.hidden);
+        }
+
+        function updateGalleryContext() {
+          if (!isGalleryPath(window.location.pathname)) return null;
+
+          var context = {
+            url: currentUrl(),
+            scrollY: currentScrollY(),
+          };
+
+          writeSession(GALLERY_CONTEXT_KEY, context);
+
+          try {
+            var state = history.state && typeof history.state === 'object' ? history.state : {};
+            history.replaceState(Object.assign({}, state, {
+              galleryPage: true,
+              galleryUrl: context.url,
+              galleryScrollY: context.scrollY,
+            }), document.title);
+          } catch (error) {
+            // Ignore history state failures.
+          }
+
+          return context;
+        }
+
+        var scrollFrame = 0;
+
+        function scheduleGalleryContext() {
+          if (!isGalleryPath(window.location.pathname) || scrollFrame) return;
+
+          scrollFrame = window.requestAnimationFrame(function() {
+            scrollFrame = 0;
+            updateGalleryContext();
+          });
+        }
+
+        function prioritiseGalleryImages() {
+          if (!isGalleryPath(window.location.pathname)) return;
+
+          var viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+          var preloadTop = -viewportHeight * 0.5;
+          var preloadBottom = viewportHeight * 1.5;
+          var images = document.querySelectorAll('img.preview-image');
+
+          for (var i = 0; i < images.length; i++) {
+            var image = images[i];
+            if (!image || image.dataset.priorityUpgraded === 'true') continue;
+
+            var rect = image.getBoundingClientRect();
+            if (rect.bottom < preloadTop || rect.top > preloadBottom) continue;
+
+            image.dataset.priorityUpgraded = 'true';
+            image.loading = 'eager';
+            image.decoding = 'sync';
+
+            if ('fetchPriority' in image) {
+              image.fetchPriority = 'high';
+            }
+          }
+        }
+
+        function scheduleGalleryImagePriority() {
+          if (!isGalleryPath(window.location.pathname)) return;
+
+          window.requestAnimationFrame(function() {
+            window.requestAnimationFrame(function() {
+              prioritiseGalleryImages();
+            });
+          });
+        }
+
+        function restoreGalleryScroll() {
+          if (!isGalleryPath(window.location.pathname)) return;
+
+          var pending = readSession(PENDING_SCROLL_KEY);
+          if (pending && pending.url === currentUrl()) {
+            restoreScrollTarget = pending.scrollY || 0;
+            try {
+              sessionStorage.removeItem(PENDING_SCROLL_KEY);
+            } catch (error) {
+              // Ignore session storage failures.
+            }
+
+            // Now, not in a frame callback: the photo coming back from its page
+            // lands on its tile in the very first frame (navigation.js).
+            window.scrollTo(0, restoreScrollTarget);
+            scheduleGalleryImagePriority();
+            return;
+          }
+
+          var entries = typeof performance.getEntriesByType === 'function'
+            ? performance.getEntriesByType('navigation')
+            : [];
+          var navigationType = entries && entries[0] ? entries[0].type : '';
+          var state = history.state && typeof history.state === 'object' ? history.state : null;
+
+          if (
+            navigationType === 'back_forward' &&
+            state &&
+            state.galleryUrl === currentUrl() &&
+            typeof state.galleryScrollY === 'number'
+          ) {
+            restoreScrollTarget = state.galleryScrollY;
+            if (Math.abs(currentScrollY() - restoreScrollTarget) > 1) window.scrollTo(0, restoreScrollTarget);
+            scheduleGalleryImagePriority();
+            return;
+          }
+
+          restoreScrollTarget = null;
+          scheduleGalleryImagePriority();
+        }
+
+        function rememberPhotoSource(anchor) {
+          if (!isGalleryPath(window.location.pathname) || !anchor) return;
+
+          var slug = anchor.getAttribute('data-photo-slug');
+          if (!slug) return;
+
+          var context = updateGalleryContext() || {
+            url: currentUrl(),
+            scrollY: currentScrollY(),
+          };
+
+          writeSession(PHOTO_SOURCE_KEY, {
+            slug: slug,
+            url: context.url,
+            scrollY: context.scrollY,
+          });
+        }
+
+        function configurePhotoBackLink() {
+          var backLink = document.querySelector('[data-gallery-back-link]');
+          if (!backLink) return;
+
+          var photoSlug = backLink.getAttribute('data-photo-slug');
+          var defaultHref = backLink.getAttribute('data-default-href') || '/';
+          var source = readSession(PHOTO_SOURCE_KEY);
+          var lastContext = readSession(GALLERY_CONTEXT_KEY);
+          var returnContext = source && source.slug === photoSlug ? source : lastContext;
+          var canUseHistoryBack = Boolean(
+            window.history.length > 1 && (
+              isGalleryReferrer(document.referrer) ||
+              (source && source.slug === photoSlug && returnContext && isGalleryUrl(returnContext.url))
+            )
+          );
+
+          if (returnContext && returnContext.url) {
+            backLink.setAttribute('href', returnContext.url);
+          } else {
+            backLink.setAttribute('href', defaultHref);
+          }
+
+          backLink.addEventListener('click', function(event) {
+            if (canUseHistoryBack) {
+              event.preventDefault();
+              if (window.galleryNavigating) window.galleryNavigating();
+              history.back();
+              return;
+            }
+
+            if (returnContext && returnContext.url) {
+              writeSession(PENDING_SCROLL_KEY, {
+                url: returnContext.url,
+                scrollY: typeof returnContext.scrollY === 'number' ? returnContext.scrollY : 0,
+              });
+            }
+          });
+        }
+
+        function initialisePhotoPrefetch() {
+          if (hasSpeculationRules || !canPrefetchPhotoPages()) return;
+
+          // Photo links that scroll near the viewport (up to 24 a page), then
+          // whatever is hovered, pressed or focused.
+          if ('IntersectionObserver' in window) {
+            photoPrefetchObserver = new IntersectionObserver(function(entries) {
+              for (var i = 0; i < entries.length; i++) {
+                var entry = entries[i];
+                if (!entry.isIntersecting) continue;
+
+                photoPrefetchObserver.unobserve(entry.target);
+
+                if (autoPrefetchCount >= MAX_AUTO_PHOTO_PREFETCH) continue;
+
+                autoPrefetchCount += 1;
+                schedulePhotoPrefetch(entry.target.href);
+              }
+            }, {
+              rootMargin: '900px 0px',
+            });
+          }
+
+          observePhotoLinks(document);
+
+          function prefetchFromEvent(event) {
+            var anchor = findPhotoLink(event.target);
+            if (anchor) prefetchPhotoPage(anchor.href, false);
+          }
+
+          document.addEventListener('pointerdown', prefetchFromEvent, { passive: true });
+          document.addEventListener('pointerenter', prefetchFromEvent, { passive: true, capture: true });
+          document.addEventListener('touchstart', prefetchFromEvent, { passive: true });
+          document.addEventListener('focusin', function(event) {
+            var anchor = findPhotoLink(event.target);
+            if (anchor) schedulePhotoPrefetch(anchor.href);
+          });
+        }
+
+        function ensureIndex() {
+          if (index) return Promise.resolve(index);
+          if (loadingPromise) return loadingPromise;
+          status.textContent = 'Loading search...';
+          loadingPromise = fetch('/search-index.json')
+            .then(function(response) {
+              if (!response.ok) {
+                throw new Error('Search index request failed');
+              }
+              return response.json();
+            })
+            .then(function(items) {
+              index = items.map(function(item) {
+                var tags = Array.isArray(item.tags) ? item.tags : [];
+                return Object.assign({}, item, {
+                  tags: tags,
+                  searchBlob: normalise([
+                    item.title,
+                    item.description,
+                    item.date,
+                    item.camera,
+                    item.slug,
+                    tags.join(' ')
+                  ].join(' ')),
+                  titleN: normalise(item.title),
+                  descriptionN: normalise(item.description),
+                  dateN: normalise(item.date),
+                  cameraN: normalise(item.camera),
+                  slugN: normalise(item.slug),
+                  tagsN: tags.map(normalise),
+                });
+              });
+              autocompleteIndex = buildAutocompleteIndex(index);
+              status.textContent = '';
+              return index;
+            })
+            .catch(function() {
+              status.textContent = 'Search is unavailable right now.';
+              throw new Error('Search index unavailable');
+            });
+          return loadingPromise;
+        }
+
+        function addAutocompleteEntry(map, kind, value) {
+          if (!value) return;
+
+          var normalized = normalise(value);
+          if (!normalized) return;
+
+          var existing = map[normalized];
+          if (!existing) {
+            existing = {
+              kind: kind,
+              value: value,
+              normalized: normalized,
+              count: 0,
+            };
+            map[normalized] = existing;
+          }
+
+          existing.count += 1;
+        }
+
+        function buildAutocompleteIndex(items) {
+          var map = Object.create(null);
+
+          for (var i = 0; i < items.length; i++) {
+            var item = items[i];
+            for (var j = 0; j < item.tags.length; j++) {
+              addAutocompleteEntry(map, 'tag', item.tags[j]);
+            }
+
+            addAutocompleteEntry(map, 'camera', item.camera);
+            addAutocompleteEntry(map, 'date', item.date);
+          }
+
+          return Object.keys(map).map(function(key) {
+            return map[key];
+          });
+        }
+
+        function suggestionKindLabel(kind) {
+          if (kind === 'tag') return 'Tag';
+          if (kind === 'camera') return 'Camera';
+          if (kind === 'date') return 'Date';
+          return 'Match';
+        }
+
+        function scoreSuggestion(entry, query) {
+          if (!query) return -1;
+
+          var normalized = entry.normalized;
+          var score = -1;
+
+          if (normalized === query) {
+            score = 120;
+          } else if (normalized.indexOf(query) === 0) {
+            score = 100;
+          } else if (normalized.indexOf(' ' + query) !== -1) {
+            score = 82;
+          } else if (normalized.indexOf(query) !== -1) {
+            score = 64;
+          }
+
+          if (score < 0) return -1;
+
+          if (entry.kind === 'tag') score += 8;
+          if (entry.kind === 'camera') score += 4;
+
+          return score + Math.min(entry.count, 24);
+        }
+
+        function getAutocompleteSuggestions(query) {
+          if (!autocompleteIndex) return [];
+
+          var normalizedQuery = normalise(query);
+          if (!normalizedQuery) return [];
+
+          var buckets = {
+            tag: [],
+            camera: [],
+            date: [],
+          };
+
+          for (var i = 0; i < autocompleteIndex.length; i++) {
+            var entry = autocompleteIndex[i];
+            var score = scoreSuggestion(entry, normalizedQuery);
+            if (score < 0) continue;
+
+            buckets[entry.kind].push({ entry: entry, score: score });
+          }
+
+          function sortEntries(a, b) {
+            if (b.score !== a.score) return b.score - a.score;
+            if (b.entry.count !== a.entry.count) return b.entry.count - a.entry.count;
+            return a.entry.value.localeCompare(b.entry.value);
+          }
+
+          buckets.tag.sort(sortEntries);
+          buckets.camera.sort(sortEntries);
+          buckets.date.sort(sortEntries);
+
+          return buckets.tag.slice(0, 4)
+            .concat(buckets.camera.slice(0, 2))
+            .concat(buckets.date.slice(0, 2))
+            .slice(0, MAX_SUGGESTIONS)
+            .map(function(bucketEntry) {
+              return bucketEntry.entry;
+            });
+        }
+
+        function updateSuggestionSelection() {
+          if (!suggestions || !input) return;
+
+          var suggestionOptions = suggestions.querySelectorAll('[role="option"]');
+          for (var i = 0; i < suggestionOptions.length; i++) {
+            var option = suggestionOptions[i];
+            var isActive = i === activeSuggestionIndex;
+            option.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            option.setAttribute('data-active', isActive ? 'true' : 'false');
+          }
+
+          if (activeSuggestionIndex >= 0 && currentSuggestions[activeSuggestionIndex]) {
+            input.setAttribute('aria-activedescendant', 'search-suggestion-' + activeSuggestionIndex);
+          } else {
+            input.removeAttribute('aria-activedescendant');
+          }
+        }
+
+        function hideSuggestions() {
+          if (!suggestions || !input) return;
+
+          currentSuggestions = [];
+          activeSuggestionIndex = -1;
+          suggestions.hidden = true;
+          suggestions.innerHTML = '';
+          input.setAttribute('aria-expanded', 'false');
+          input.removeAttribute('aria-activedescendant');
+        }
+
+        function renderSuggestions(query) {
+          if (!suggestions || !input) return;
+
+          currentSuggestions = getAutocompleteSuggestions(query);
+          activeSuggestionIndex = -1;
+
+          if (currentSuggestions.length === 0) {
+            hideSuggestions();
+            return;
+          }
+
+          suggestions.hidden = false;
+          input.setAttribute('aria-expanded', 'true');
+          suggestions.innerHTML = currentSuggestions.map(function(entry, index) {
+            var label = escapeHtml(entry.value);
+            var kindLabel = suggestionKindLabel(entry.kind);
+            var countLabel = entry.count + ' photo' + (entry.count === 1 ? '' : 's');
+
+            return [
+              '<li',
+              ' id="search-suggestion-' + index + '"',
+              ' class="search-suggestion"',
+              ' role="option"',
+              ' aria-selected="false"',
+              ' data-active="false"',
+              ' data-index="' + index + '"',
+              ' data-query="' + escapeHtml(entry.value) + '">',
+              '<span class="search-suggestion-copy">',
+              '<strong class="search-suggestion-value">' + label + '</strong>',
+              '<span class="search-suggestion-count">' + escapeHtml(countLabel) + '</span>',
+              '</span>',
+              '<span class="search-suggestion-kind">' + escapeHtml(kindLabel) + '</span>',
+              '</li>'
+            ].join('');
+          }).join('');
+          updateSuggestionSelection();
+        }
+
+        function applySuggestion(index) {
+          if (!input || index < 0 || !currentSuggestions[index]) return;
+
+          input.value = currentSuggestions[index].value;
+          hideSuggestions();
+          renderResults(input.value.trim());
+          window.requestAnimationFrame(function() {
+            input.focus();
+            input.setSelectionRange(input.value.length, input.value.length);
+          });
+        }
+
+        function moveSuggestionSelection(step) {
+          if (!currentSuggestions.length) return;
+
+          if (activeSuggestionIndex < 0) {
+            activeSuggestionIndex = step > 0 ? 0 : currentSuggestions.length - 1;
+          } else {
+            activeSuggestionIndex = (activeSuggestionIndex + step + currentSuggestions.length) % currentSuggestions.length;
+          }
+
+          updateSuggestionSelection();
+        }
+
+        function scoreItem(item, terms) {
+          var score = 0;
+          for (var i = 0; i < terms.length; i++) {
+            var term = terms[i];
+            var matched = false;
+
+            if (item.tagsN.some(function(tag) { return tag === term; })) {
+              score += 12;
+              matched = true;
+            } else if (item.titleN.indexOf(term) !== -1) {
+              score += item.titleN.indexOf(term) === 0 ? 9 : 6;
+              matched = true;
+            } else if (item.descriptionN.indexOf(term) !== -1) {
+              score += 5;
+              matched = true;
+            } else if (item.cameraN.indexOf(term) !== -1) {
+              score += 4;
+              matched = true;
+            } else if (item.dateN.indexOf(term) !== -1 || item.slugN.indexOf(term) !== -1) {
+              score += 3;
+              matched = true;
+            } else if (item.searchBlob.indexOf(term) !== -1) {
+              score += 1;
+              matched = true;
+            }
+
+            if (!matched) {
+              return -1;
+            }
+          }
+
+          return score;
+        }
+
+        function renderResults(query) {
+          if (!results || !status || !index) return;
+
+          if (!query) {
+            results.innerHTML = '';
+            status.textContent = '';
+            return;
+          }
+
+          if (query.length < 2) {
+            results.innerHTML = '';
+            status.textContent = currentSuggestions.length > 0
+              ? 'Choose a tag, camera, or date suggestion, or keep typing to search photos.'
+              : 'Type at least 2 characters to search.';
+            return;
+          }
+
+          var terms = normalise(query).split(' ').filter(Boolean);
+          var matches = index
+            .map(function(item) {
+              return { item: item, score: scoreItem(item, terms) };
+            })
+            .filter(function(entry) {
+              return entry.score >= 0;
+            })
+            .sort(function(a, b) {
+              if (b.score !== a.score) return b.score - a.score;
+              return a.item.title.localeCompare(b.item.title);
+            })
+            .slice(0, MAX_RESULTS);
+
+          if (matches.length === 0) {
+            results.innerHTML = '';
+            status.textContent = 'No photos matched that search.';
+            return;
+          }
+
+          status.textContent = 'Showing ' + matches.length + ' result' + (matches.length === 1 ? '' : 's') + '.';
+          results.innerHTML = matches.map(function(entry) {
+            var item = entry.item;
+            var tags = item.tags.slice(0, 4).map(function(tag) {
+              return '<li style="padding:0.15rem 0.45rem;border-radius:999px;border:1px solid rgb(var(--ink-rgb) / 0.18);">' + escapeHtml(tag) + '</li>';
+            }).join('');
+            var lqip = item.lqip
+              ? '<img class="search-thumb-lqip" src="' + escapeHtml(item.lqip) + '" alt="" aria-hidden="true" width="' + item.width + '" height="' + item.height + '" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(1.5rem);transform:scale(1.1);z-index:0;" />'
+              : '';
+            var avif = item.thumbAvif
+              ? '<source srcset="' + encodeURI(item.thumbAvif) + '" type="image/avif" />'
+              : '';
+
+            return [
+              '<li class="search-result-item" style="min-width:0;overflow:hidden;">',
+              '<a class="search-result" data-photo-slug="' + escapeHtml(item.slug) + '" href="' + encodeURI(item.href) + '" style="display:grid;grid-template-rows:auto 1fr;gap:0.7rem;align-content:start;padding:0;min-width:0;text-decoration:none;">',
+              '<div class="search-thumb-shell" style="width:100%;aspect-ratio:3.21 / 2.14;position:relative;overflow:hidden;display:block;background-color:' + escapeHtml(item.accent) + ';">',
+              lqip,
+              '<picture class="search-thumb-picture" style="position:relative;display:block;width:100%;height:100%;z-index:1;">',
+              avif,
+              '<img class="search-thumb-img" src="' + encodeURI(item.thumb) + '" alt="" loading="lazy" width="' + item.width + '" height="' + item.height + '" style="width:100%;height:100%;object-fit:contain;display:block;" />',
+              '</picture>',
+              '</div>',
+              '<div class="search-copy" style="min-width:0;display:grid;gap:0.4rem;padding:0 0.1rem 0.15rem;">',
+              '<div class="search-meta" style="display:grid;gap:0.2rem;">',
+              '<strong>' + escapeHtml(item.title) + '</strong>',
+              item.date ? '<span style="font-size:0.75rem;opacity:0.72;">' + escapeHtml(item.date) + '</span>' : '',
+              '</div>',
+              item.description ? '<p style="margin:0;font-size:0.8125rem;line-height:1.5;opacity:0.9;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;">' + escapeHtml(item.description) + '</p>' : '',
+              tags ? '<ul class="search-tag-list" style="all:unset;list-style:none;display:flex;flex-wrap:wrap;gap:0.35rem;font-size:0.6875rem;opacity:0.8;">' + tags + '</ul>' : '',
+              '</div>',
+              '</a>',
+              '</li>'
+            ].join('');
+          }).join('');
+
+          observePhotoLinks(results);
+        }
+
+        function openSearch(prefill) {
+          if (!container || !toggle || !input) return;
+          container.hidden = false;
+          toggle.setAttribute('aria-expanded', 'true');
+          updateSearchState(true);
+          ensureIndex().then(function() {
+            if (typeof prefill === 'string') {
+              input.value = prefill;
+            }
+            renderSuggestions(input.value.trim());
+            renderResults(input.value.trim());
+          });
+          window.requestAnimationFrame(function() {
+            input.focus();
+            input.select();
+          });
+        }
+
+        function closeSearch() {
+          if (!container || !toggle) return;
+          container.hidden = true;
+          toggle.setAttribute('aria-expanded', 'false');
+          updateSearchState(false);
+          hideSuggestions();
+        }
+
+        document.addEventListener('click', function(event) {
+          var target = event.target;
+          if (!target || typeof target.closest !== 'function') return;
+
+          var anchor = target.closest('a[data-photo-slug][href^="/photo/"]');
+          if (!anchor) return;
+
+          rememberPhotoSource(anchor);
+        });
+
+        initialisePhotoPrefetch();
+
+        window.addEventListener('scroll', scheduleGalleryContext, { passive: true });
+        window.addEventListener('pagehide', function() {
+          updateGalleryContext();
+        });
+        window.addEventListener('pageshow', function() {
+          if (container) {
+            updateSearchState(isSearchOpen());
+          }
+          restoreGalleryScroll();
+          updateGalleryContext();
+        });
+
+        restoreGalleryScroll();
+        configurePhotoBackLink();
+        updateGalleryContext();
+
+        if (toggle && container && closeButton && input && results && status) {
+          updateSearchState(isSearchOpen());
+
+          if (suggestions) {
+            suggestions.addEventListener('mousedown', function(event) {
+              var target = event.target;
+              if (!target || typeof target.closest !== 'function') return;
+              if (target.closest('[role="option"]')) {
+                event.preventDefault();
+              }
+            });
+
+            suggestions.addEventListener('click', function(event) {
+              var target = event.target;
+              if (!target || typeof target.closest !== 'function') return;
+
+              var option = target.closest('[role="option"]');
+              if (!option) return;
+
+              var indexValue = Number(option.getAttribute('data-index'));
+              if (Number.isNaN(indexValue)) return;
+              applySuggestion(indexValue);
+            });
+          }
+
+          document.addEventListener('pointerdown', function(event) {
+            var target = event.target;
+            if (!isSearchOpen() || !target) return;
+            if (container.contains(target) || toggle.contains(target)) return;
+            closeSearch();
+          });
+
+          toggle.addEventListener('click', function() {
+            if (!isSearchOpen()) {
+              openSearch(input.value.trim());
+            } else {
+              closeSearch();
+            }
+          });
+
+          closeButton.addEventListener('click', function() {
+            closeSearch();
+            toggle.focus();
+          });
+
+          input.addEventListener('input', function(event) {
+            ensureIndex().then(function() {
+              var query = event.target.value.trim();
+              renderSuggestions(query);
+              renderResults(query);
+            });
+          });
+
+          input.addEventListener('keydown', function(event) {
+            if (event.key === 'ArrowDown' && currentSuggestions.length > 0) {
+              event.preventDefault();
+              moveSuggestionSelection(1);
+              return;
+            }
+
+            if (event.key === 'ArrowUp' && currentSuggestions.length > 0) {
+              event.preventDefault();
+              moveSuggestionSelection(-1);
+              return;
+            }
+
+            if (event.key === 'Enter' && activeSuggestionIndex >= 0) {
+              event.preventDefault();
+              applySuggestion(activeSuggestionIndex);
+            }
+          });
+
+          document.addEventListener('keydown', function(event) {
+            var target = event.target;
+            var isTypingTarget = target && (
+              target.tagName === 'INPUT' ||
+              target.tagName === 'TEXTAREA' ||
+              target.tagName === 'SELECT' ||
+              target.isContentEditable
+            );
+
+            if (event.key === 'Escape' && isSearchOpen()) {
+              closeSearch();
+              toggle.focus();
+              return;
+            }
+
+            if ((event.key === '/' && !isTypingTarget) || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')) {
+              event.preventDefault();
+              openSearch('');
+            }
+          });
+        }
+      });
+    </script>
+    {(theme.id === 'ambient' || import.meta.env.DEV) && (
+      <script is:inline>
+        // Ambient theme: the page takes on the colour of the photo nearest the
+        // middle of the screen (each tile carries its dominant colour as data-tone).
+        (function () {
+          var root = document.documentElement;
+          if (root.dataset.theme !== 'ambient' || !('IntersectionObserver' in window)) return;
+          var tiles = document.querySelectorAll('[data-tone]');
+          if (!tiles.length) return;
+          root.style.setProperty('--ambient', tiles[0].dataset.tone);
+          var observer = new IntersectionObserver(function (entries) {
+            for (var i = 0; i < entries.length; i++) {
+              if (entries[i].isIntersecting) root.style.setProperty('--ambient', entries[i].target.dataset.tone);
+            }
+          }, { rootMargin: '-45% 0px -45% 0px' });
+          for (var j = 0; j < tiles.length; j++) observer.observe(tiles[j]);
+        })();
+      </script>
+    )}
+  </body>
+</html>
+
+<style>
+  .site-header {
+    gap: .75rem;
+    flex-wrap: wrap;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem 0;
+    border-bottom: 1px solid rgb(var(--ink-rgb) / 0.15);
+    margin-bottom: 0.5rem;
+  }
+
+  .site-title {
+    font-size: 1rem;
+    font-weight: bold;
+    text-decoration: none;
+    color: var(--ink);
+    letter-spacing: 0.02em;
+  }
+
+  .profile-link { margin-inline-start: 1rem; text-decoration: underline; }
+  .site-nav {
+    flex-wrap: wrap;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  .site-nav a {
+    font-size: 0.8125rem;
+    text-decoration: none;
+    opacity: 0.7;
+  }
+
+  .site-nav a:hover {
+    opacity: 1;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: var(--accent);
+  }
+
+  .search-btn {
+    background: none;
+    border: 1px solid rgb(var(--ink-rgb) / 0.25);
+    border-radius: 6px;
+    color: var(--ink);
+    padding: 0.35rem 0.5rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    transition: border-color 0.15s;
+  }
+
+  .search-btn:hover {
+    border-color: var(--accent);
+  }
+
+
+  .search-shortcut {
+    font-size: 0.6875rem;
+    opacity: 0.65;
+    border: 1px solid rgb(var(--ink-rgb) / 0.18);
+    border-radius: 999px;
+    padding: 0.05rem 0.35rem;
+    line-height: 1.4;
+  }
+
+  .search-container {
+    position: fixed;
+    top: clamp(4.5rem, 8vh, 6.5rem);
+    left: 50%;
+    z-index: 40;
+    width: min(72rem, calc(100vw - 2rem));
+    max-height: min(78vh, 56rem);
+    transform: translateX(-50%);
+    border: 1px solid rgb(var(--ink-rgb) / 0.18);
+    border-radius: 16px;
+    background: rgb(var(--paper-rgb) / 0.96);
+    box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.38);
+    backdrop-filter: blur(18px);
+    overflow: hidden;
+  }
+
+  .search-panel {
+    display: grid;
+    gap: 0.75rem;
+    padding: 1rem;
+    max-height: inherit;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .search-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.75rem;
+  }
+
+  .search-input,
+  .search-close {
+    font: inherit;
+    color: inherit;
+    background: rgb(var(--accent-rgb) / 0.06);
+    border: 1px solid rgb(var(--ink-rgb) / 0.2);
+    border-radius: 8px;
+  }
+
+  .search-input {
+    width: 100%;
+    padding: 0.8rem 0.95rem;
+  }
+
+  .search-input:focus,
+  .search-close:focus,
+  .search-btn:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .search-close {
+    padding: 0.8rem 0.95rem;
+    cursor: pointer;
+  }
+
+  .search-status {
+    margin: 0;
+    font-size: 0.8125rem;
+    opacity: 0.72;
+  }
+
+  .search-autocomplete {
+    display: grid;
+    gap: 0.45rem;
+  }
+
+  .search-assist {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    opacity: 0.68;
+  }
+
+  .search-suggestions {
+    all: unset;
+    list-style: none;
+    display: grid;
+    gap: 0.4rem;
+  }
+
+  .search-suggestions[hidden] {
+    display: none;
+  }
+
+  :global(.search-suggestion) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.75rem;
+    align-items: center;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid rgb(var(--ink-rgb) / 0.16);
+    border-radius: 10px;
+    background: rgb(var(--accent-rgb) / 0.04);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+  }
+
+  :global(.search-suggestion:hover),
+  :global(.search-suggestion[data-active='true']) {
+    border-color: rgb(var(--accent-rgb) / 0.72);
+    background: rgb(var(--accent-rgb) / 0.1);
+    transform: translateY(-1px);
+  }
+
+  :global(.search-suggestion-copy) {
+    min-width: 0;
+    display: grid;
+    gap: 0.18rem;
+  }
+
+  :global(.search-suggestion-value) {
+    font-size: 0.9rem;
+    line-height: 1.3;
+  }
+
+  :global(.search-suggestion-count) {
+    font-size: 0.72rem;
+    line-height: 1.4;
+    opacity: 0.68;
+  }
+
+  :global(.search-suggestion-kind) {
+    font-size: 0.6875rem;
+    line-height: 1.4;
+    padding: 0.15rem 0.45rem;
+    border: 1px solid rgb(var(--ink-rgb) / 0.18);
+    border-radius: 999px;
+    opacity: 0.85;
+    white-space: nowrap;
+  }
+
+  .search-results {
+    all: unset;
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1vw;
+    margin-top: 1vw;
+  }
+
+  :global(.search-result-item) {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  :global(.search-result) {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    gap: 0.7rem;
+    align-content: start;
+    padding: 0;
+    text-decoration: none;
+    min-width: 0;
+  }
+
+  :global(.search-thumb) {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 3 / 2;
+    object-fit: cover;
+    border-radius: 6px;
+    display: block;
+  }
+
+  :global(.search-thumb-shell) {
+    width: 100%;
+    aspect-ratio: 3.21 / 2.14;
+    position: relative;
+    overflow: hidden;
+    display: block;
+  }
+
+  :global(.search-thumb-lqip) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: blur(1.5rem);
+    transform: scale(1.1);
+    z-index: 0;
+  }
+
+  :global(.search-thumb-picture) {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+  }
+
+  :global(.search-thumb-img) {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    transition: opacity 0.2s ease;
+  }
+
+  :global(.search-result:hover .search-thumb-img) {
+    opacity: 0.85;
+  }
+
+  :global(.search-copy) {
+    min-width: 0;
+    display: grid;
+    gap: 0.4rem;
+    padding: 0 0.1rem 0.15rem;
+  }
+
+  :global(.search-meta) {
+    display: grid;
+    gap: 0.2rem;
+  }
+
+  :global(.search-meta strong) {
+    font-size: 0.95rem;
+    line-height: 1.35;
+  }
+
+  :global(.search-meta span) {
+    font-size: 0.75rem;
+    opacity: 0.72;
+  }
+
+  :global(.search-copy p) {
+    margin: 0;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    opacity: 0.9;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  :global(.search-tag-list) {
+    all: unset;
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    font-size: 0.6875rem;
+    opacity: 0.8;
+  }
+
+  :global(.search-tag-list li) {
+    padding: 0.15rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid rgb(var(--ink-rgb) / 0.18);
+  }
+
+  @media (max-width: 480px) {
+    .site-title {
+      font-size: 0.875rem;
+    }
+
+    .search-container {
+      top: max(0.75rem, env(safe-area-inset-top));
+      width: calc(100vw - 1rem);
+      max-height: calc(100vh - 1.5rem);
+    }
+
+    .search-panel {
+      padding: 0.85rem;
+    }
+
+    .search-btn span:not(.search-shortcut) {
+      display: none;
+    }
+
+    .search-row {
+      grid-template-columns: 1fr;
+    }
+
+    .search-results {
+      grid-template-columns: 1fr;
+      gap: 0.75rem;
+      margin-top: 0.75rem;
+    }
+
+    .search-thumb {
+      aspect-ratio: 16 / 10;
+    }
+
+    .search-thumb-shell {
+      aspect-ratio: var(--search-aspect-ratio, 3.21 / 2.14);
+    }
+  }
+
+  @media (max-width: 768px) {
+    .search-results {
+      grid-template-columns: 1fr;
+      gap: 0.75rem;
+      margin-top: 0.75rem;
+    }
+
+    .search-thumb-shell {
+      aspect-ratio: var(--search-aspect-ratio, 3.21 / 2.14);
+    }
+  }
+
+  @media (min-width: 1024px) and (max-width: 1919px) {
+    .search-results {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  @media (min-width: 1920px) {
+    .search-results {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+</style>

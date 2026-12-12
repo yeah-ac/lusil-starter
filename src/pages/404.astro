@@ -1,0 +1,9 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { pageTitle } from '../utils/site.mjs';
+---
+<Layout title={pageTitle('Page not found')}>
+  <h1 class="title">Page not found</h1>
+  <p>This page may have moved. Visit the <a href="/">home page</a>, browse <a href="/all/">all photos</a> or use Search above.</p>
+</Layout>
+<style>a { text-decoration: underline } p { line-height:1.6 }</style>

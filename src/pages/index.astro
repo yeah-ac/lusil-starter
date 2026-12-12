@@ -1,0 +1,83 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Preview from '../components/Preview.astro';
+import { keywords, tagColors } from '../utils/tag-colors';
+import { isPicked, rating } from '../utils/photo-labels';
+import { photos } from '../utils/data';
+import { site, homeTitle } from '../utils/site.mjs';
+
+const colorByTag = tagColors(photos);
+const tagColor = (tag: string) => colorByTag.get(tag) || 'var(--ink)';
+
+const tagCount: Record<string, number> = Object.create(null);
+for (const photo of photos) {
+  for (const tag of keywords(photo)) {
+    tagCount[tag] = (tagCount[tag] || 0) + 1;
+  }
+}
+
+const topTags = Object.keys(tagCount)
+  .sort((a, b) => tagCount[b] - tagCount[a])
+  .slice(0, 10);
+
+const allTags = Object.keys(tagCount).sort();
+
+// Favourites: photos picked or rated 4+ in Lusil Studio first (best rated
+// first, then newest), then the captioned ones as before. Rejects never show.
+const picked = photos.filter(isPicked).sort((a, b) => rating(b) - rating(a));
+const captioned = photos.filter((p) => p.ImageDescription && !isPicked(p));
+const favourites = [...picked, ...captioned];
+
+const gridPhotos = favourites.length ? favourites : photos.slice(0, 12);
+---
+
+<Layout title={homeTitle()} description={site.homeDescription}>
+  {!photos.length && (
+    <section class="empty-gallery">
+      <h1>{import.meta.env.DEV ? 'Add your first photograph' : 'No photographs yet'}</h1>
+      {import.meta.env.DEV && (
+        <p>Open <a href="http://127.0.0.1:4322/">Lusil Studio</a> and drop in a photo.
+          Give it four or five stars or mark it as a pick to feature it here.</p>
+      )}
+    </section>
+  )}
+  {photos.length > 0 && <ul class="tags">
+    <li class="tag" style={`border-color: ${tagColor('all')}`}>
+      <a href="/all/">All photos</a>
+    </li>
+    {topTags.map((tag) => (
+      <li class="tag" style={`border-color: ${tagColor(tag)}`}>
+        <a href={`/tags/${encodeURIComponent(tag)}/`}>{tag}</a>
+      </li>
+    ))}
+  </ul>}
+
+  {allTags.length > 0 && <details>
+    <summary class="heading-2">Tags</summary>
+    <ul class="tags">
+      {allTags.map((tag) => (
+        <li class="tag" style={`border-color: ${tagColor(tag)}`}>
+          <a href={`/tags/${encodeURIComponent(tag)}/`}>{tag}</a>
+        </li>
+      ))}
+    </ul>
+  </details>}
+
+  {gridPhotos.length > 0 && (
+    <>
+      <h2>{favourites.length ? 'Favourite photos' : 'Recent photos'}</h2>
+      <div class="gallery gallery--mobile-full">
+        {gridPhotos.map((meta) => (
+          <Preview metadata={meta} />
+        ))}
+      </div>
+    </>
+  )}
+</Layout>
+
+
+<style>
+  .empty-gallery { max-width: 46ch; margin: 12vh auto; text-align: center; }
+  .empty-gallery p { margin-top: 1rem; line-height: 1.65; }
+  .empty-gallery a { text-decoration: underline; text-underline-offset: .2em; }
+</style>

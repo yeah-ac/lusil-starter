@@ -1,0 +1,328 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { photos } from '../utils/data';
+import { pageTitle } from '../utils/site.mjs';
+
+const photosWithGps = photos
+  .filter((p) => p.latitude && p.longitude)
+  .map((p) => ({
+    slug: p.slug,
+    lat: p.latitude,
+    lng: p.longitude,
+    thumb: p.smallFile,
+    thumbAvif: p.smallAvif || null,
+    date: p.date || '',
+    description: p.ImageDescription || '',
+    tags: (Array.isArray(p.Keywords) ? p.Keywords : p.Keywords ? [p.Keywords] : []).slice(0, 4),
+  }));
+---
+
+<Layout title={pageTitle('Map')}>
+  <Fragment slot="head">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@2.0.0/dist/MarkerCluster.Default.css" integrity="sha384-u100buNPLO8vkOwweENXaeYfG5j35gJ0Z44SlyRaFlxvmGzJthz7LUxQuZmEmKXy" crossorigin="anonymous" />
+  </Fragment>
+  <div class="map-page">
+    <div class="map-header">
+      <h1 class="map-title">Photos on the map</h1>
+      <p class="map-count">{photosWithGps.length} photo{photosWithGps.length !== 1 ? 's' : ''} with location data</p>
+    </div>
+    <div id="map" class="map-container" aria-label="Photo map"></div>
+  </div>
+</Layout>
+
+<script is:inline define:vars={{ photosWithGps }}>
+  (function () {
+    function loadScript(src, integrity, onload) {
+      var s = document.createElement('script');
+      s.src = src;
+      s.integrity = integrity;
+      s.crossOrigin = 'anonymous';
+      s.onload = onload;
+      document.head.appendChild(s);
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, function(c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+
+    function initMap() {
+      var map = window.L.map('map', { zoomControl: true });
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        maxZoom: 19,
+      }).addTo(map);
+
+      var markers = L.markerClusterGroup({
+        showCoverageOnHover: false,
+        maxClusterRadius: 50,
+        iconCreateFunction: function (cluster) {
+          var count = cluster.getChildCount();
+          return L.divIcon({
+            html: '<div class="cluster-inner">' + count + '</div>',
+            className: 'photo-cluster',
+            iconSize: L.point(40, 40),
+          });
+        },
+      });
+
+      photosWithGps.forEach(function (photo) {
+        var icon = L.divIcon({
+          html: '<div class="map-pin"></div>',
+          className: 'photo-pin-wrapper',
+          iconSize: L.point(12, 12),
+          iconAnchor: L.point(6, 6),
+        });
+
+        var marker = L.marker([photo.lat, photo.lng], { icon: icon });
+
+        var tagsHtml = photo.tags.length
+          ? '<div class="popup-tags">' + photo.tags.map(function(t) { return '<span class="popup-tag">' + escapeHtml(t) + '</span>'; }).join('') + '</div>'
+          : '';
+
+        var thumbHtml = photo.thumb
+          ? '<picture class="popup-thumb-wrap">' +
+              (photo.thumbAvif ? '<source srcset="' + escapeHtml(encodeURI(photo.thumbAvif)) + '" type="image/avif" />' : '') +
+              '<img class="popup-thumb" src="' + escapeHtml(photo.thumb) + '" loading="lazy" alt="" /></picture>'
+          : '';
+
+        var descHtml = photo.description
+          ? '<p class="popup-desc">' + escapeHtml(photo.description) + '</p>'
+          : '';
+
+        marker.bindPopup(
+          '<a href="/photo/' + photo.slug + '/" class="popup-link" data-photo-slug="' + escapeHtml(photo.slug) + '">' +
+            thumbHtml +
+            '<div class="popup-info">' +
+              (photo.date ? '<span class="popup-date">' + photo.date + '</span>' : '') +
+              descHtml +
+              tagsHtml +
+            '</div>' +
+          '</a>',
+          { maxWidth: 220, className: 'photo-popup' }
+        );
+
+        markers.addLayer(marker);
+      });
+
+      map.addLayer(markers);
+
+      if (photosWithGps.length > 0) {
+        var bounds = L.latLngBounds(photosWithGps.map(function (p) { return [p.lat, p.lng]; }));
+        map.fitBounds(bounds, { padding: [40, 40] });
+      } else {
+        map.setView([51.505, -0.09], 5);
+      }
+    }
+
+    // Leaflet.markercluster 2 ships an ES module as leaflet.markercluster.js; the
+    // -global build is the one that adds L.markerClusterGroup for a classic script.
+    loadScript(
+      'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+      'sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH',
+      function () {
+        loadScript(
+          'https://unpkg.com/leaflet.markercluster@2.0.0/dist/leaflet.markercluster-global.js',
+          'sha384-8bSWi+BY0Ba1dHvZVweWcFgU3Q2L6cOqMlEbsJs6Sr3v2UYb7LJkgyM1SwOXCB00',
+          initMap
+        );
+      }
+    );
+  })();
+</script>
+
+<style>
+  .map-page {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .map-header {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+
+  .map-title {
+    font-size: 1rem;
+    margin: 0;
+    color: var(--ink);
+    font-family: var(--font-body);
+  }
+
+  .map-count {
+    font-size: 0.8125rem;
+    margin: 0;
+    opacity: 0.6;
+  }
+
+  .map-container {
+    width: 100%;
+    height: 72vh;
+    min-height: 400px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid rgb(var(--ink-rgb) / 0.18);
+    background: var(--paper);
+  }
+
+  /* OpenStreetMap's light tiles, turned into a night map in the site's violet:
+     invert, rotate the hues back so water stays blue, then mute and tint.
+     The filter sits on each tile, not the tile pane: a filtered pane is drawn
+     in 256px raster chunks and shows hairlines where they meet. Tiles also
+     overlap by half a pixel to close Leaflet's own gaps (issue #3575). */
+  .map-container :global(.leaflet-tile) {
+    --map-filter: invert(1) hue-rotate(185deg) saturate(0.35) brightness(0.82) contrast(0.92) sepia(0.12);
+    filter: var(--map-filter);
+    width: 256.5px !important;
+    height: 256.5px !important;
+  }
+
+  .map-container :global(.leaflet-bar a) {
+    background: var(--paper-raised);
+    color: var(--ink);
+    border-bottom-color: var(--line);
+  }
+
+  .map-container :global(.leaflet-bar a:hover) {
+    background: var(--paper);
+  }
+
+  .map-container :global(.leaflet-bar) {
+    border: 1px solid var(--line-strong);
+    box-shadow: none;
+  }
+
+  .map-container :global(.leaflet-control-attribution) {
+    background: rgb(var(--paper-rgb) / 0.75);
+    color: rgb(var(--ink-rgb) / 0.7);
+  }
+
+  .map-container :global(.leaflet-control-attribution a) {
+    color: var(--ink);
+  }
+
+  /* Cluster icon */
+  :global(.photo-cluster) {
+    background: transparent;
+    border: none;
+  }
+
+  :global(.cluster-inner) {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: rgb(var(--ink-rgb) / 0.85);
+    color: var(--paper);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-body);
+    font-size: 0.8125rem;
+    font-weight: bold;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.4);
+    border: 2px solid rgba(255, 255, 255, 0.3);
+  }
+
+  /* Pin icon */
+  :global(.photo-pin-wrapper) {
+    background: transparent;
+    border: none;
+  }
+
+  :global(.map-pin) {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--ink);
+    box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px rgb(var(--ink-rgb) / 0.5);
+  }
+
+  /* Popup */
+  :global(.photo-popup .leaflet-popup-content-wrapper) {
+    background: var(--paper-raised);
+    color: var(--ink);
+    border: 1px solid rgb(var(--ink-rgb) / 0.2);
+    border-radius: 8px;
+    box-shadow: 0 8px 32px rgb(0 0 0 / 0.5);
+    padding: 0;
+    overflow: hidden;
+  }
+
+  :global(.photo-popup .leaflet-popup-content) {
+    margin: 0;
+    width: 200px !important;
+  }
+
+  :global(.photo-popup .leaflet-popup-tip) {
+    background: var(--paper-raised);
+  }
+
+  :global(.popup-link) {
+    display: block;
+    text-decoration: none;
+    color: inherit;
+  }
+
+  :global(.popup-thumb-wrap) {
+    display: block;
+    width: 100%;
+    aspect-ratio: 3 / 2;
+    overflow: hidden;
+  }
+
+  :global(.popup-thumb) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: opacity 0.2s;
+  }
+
+  :global(.popup-link:hover .popup-thumb) {
+    opacity: 0.85;
+  }
+
+  :global(.popup-info) {
+    padding: 0.5rem 0.65rem 0.6rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  :global(.popup-date) {
+    font-size: 0.75rem;
+    opacity: 0.6;
+  }
+
+  :global(.popup-desc) {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.3;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  :global(.popup-tags) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem;
+    margin-top: 0.1rem;
+  }
+
+  :global(.popup-tag) {
+    font-size: 0.7rem;
+    background: rgb(var(--ink-rgb) / 0.12);
+    border: 1px solid rgb(var(--ink-rgb) / 0.25);
+    border-radius: 3px;
+    padding: 0.1em 0.4em;
+    opacity: 0.8;
+  }
+</style>
