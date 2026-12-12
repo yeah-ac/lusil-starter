@@ -10,7 +10,7 @@ npm run setup
 npm run dev
 ```
 
-Open [Studio](http://127.0.0.1:4322/) to import a JPEG and [the gallery](http://localhost:4321/) to preview it. Edit `site.config.mjs` to change the title, theme and public address.
+Open the gallery URL printed by Astro and click **Open Studio** in the header to import a JPEG in a new tab. The button appears only during development. Edit `site.config.mjs` to change the title, theme and public address.
 
 ## Publish
 
