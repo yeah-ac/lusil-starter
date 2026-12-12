@@ -19,7 +19,7 @@ const cache = join(source, '.lusil');
 mkdirSync(cache, { recursive: true });
 const root = mkdtempSync(join(cache, 'demo-'));
 process.on('exit', () => rmSync(root, { recursive: true, force: true }));
-for (const path of ['src', 'public/fonts', 'public/favicon.svg', 'astro.config.mjs', 'package.json']) {
+for (const path of ['src', 'public/fonts', 'public/favicon.svg', 'public/_headers', 'astro.config.mjs', 'package.json']) {
   cpSync(join(source, path), join(root, path), {
     recursive: true,
     filter: file => file !== join(source, 'src/data'),

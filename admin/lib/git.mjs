@@ -109,8 +109,8 @@ export async function readGitState(root, watched = ['.']) {
 export async function commitPaths(root, paths, message, { push = false } = {}) {
   const log = [];
   const list = `${paths.join('\0')}\0`;
-  await git(root, ['add', '--pathspec-from-file=-', '--pathspec-file-nul'], { input: list });
-  const commit = await git(root, ['commit', '-m', message, '--pathspec-from-file=-', '--pathspec-file-nul'], { input: list });
+  await git(root, ['--literal-pathspecs', 'add', '--pathspec-from-file=-', '--pathspec-file-nul'], { input: list });
+  const commit = await git(root, ['--literal-pathspecs', 'commit', '-m', message, '--pathspec-from-file=-', '--pathspec-file-nul'], { input: list });
   log.push(commit.stdout.trim());
   const { stdout: sha } = await git(root, ['rev-parse', '--short', 'HEAD']);
 

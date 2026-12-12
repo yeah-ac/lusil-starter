@@ -54,9 +54,12 @@ try {
   assert.ok(uploaded);
   assert.equal(catalog[0].latitude, '');
   assert.deepEqual(await publishImages({ store, selected: new Set(), site }), []);
+  await store.refreshGit();
   store.studio.flags[imported.key] = 'reject';
   assert.deepEqual(await publishImages({ store, selected, site }), []);
+  assert.equal(store.statusFor(store.photos[0]), 'excluded');
   delete store.studio.flags[imported.key];
+  assert.equal(store.statusFor({ ...store.photos[0], hidden: true }), 'excluded');
   await assert.rejects(publishImages({
     store, selected, site, upload: async () => { throw new Error('test transfer interrupted'); },
   }), /transfer interrupted/);

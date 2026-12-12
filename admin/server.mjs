@@ -220,7 +220,7 @@ function filesForEntry(entry) {
 }
 
 // photos.json is included too: git only reports it when it isn't ignored (sites that build it, like this one, ignore it).
-const committedData = () => [config.data.photos, config.data.overrides, config.data.taxonomy, config.data.studio, config.data.faceLabels, ...(config.publish?.extraFiles || []).map((p) => resolve(root, p))].map((p) => store.gitPath(p));
+const committedData = () => [config.data.photos, config.data.overrides, config.data.taxonomy, config.data.studio, ...(config.publish?.extraFiles || []).map((p) => resolve(root, p))].map((p) => store.gitPath(p));
 
 function publishPreview() {
   const fresh = [];
@@ -427,6 +427,7 @@ async function sendFace(res, url) {
 function trusted(req) {
   const hostHeader = req.headers.host || '';
   if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(hostHeader)) return false;
+  if (req.headers.origin && req.headers.origin !== 'http://' + hostHeader) return false;
   if (req.method === 'GET' || req.method === 'HEAD') return true;
   return req.headers['x-gallery-admin'] === '1';
 }
@@ -440,6 +441,9 @@ function keysFromBody(body) {
 const RESERVED_PATHS = /^\/(api|app|vendor|media|thumb|face)(\/|$)|^\/(favicon\.ico|robots\.txt)$/;
 
 async function handle(req, res) {
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Cache-Control', 'no-store');
   const url = new URL(req.url || '/', `http://${host}:${port}`);
   let path = url.pathname;
   try {

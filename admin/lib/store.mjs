@@ -336,6 +336,8 @@ export class Store extends EventEmitter {
       const current = this.config.showLocations === false ? { ...entry, latitude: '', longitude: '' } : entry;
       return same(current, published) ? 'published' : 'modified';
     }
+    // Excluded derivatives must never enter the Git publication queue.
+    if (entry.hidden || this.studio.flags[entry.smallFile] === 'reject') return 'excluded';
     const small = this.gitPath(this.absolute(entry.smallFile));
     if (!this.git.tracked.has(small)) return 'new';
     if (!same(this.overrides[entry.id] ?? null, this.git.headOverrides[entry.id] ?? null)) return 'modified';

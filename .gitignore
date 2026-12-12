@@ -31,7 +31,9 @@ models/
 src/data/face-profiles.json
 src/data/content-index.json
 src/data/tag-suggestions.json
-# face descriptors are biometric data — never commit (face-labels.json, the names you give faces, is committed)
+# Keep biometric descriptors and face annotations local.
+src/data/face-labels.json
+src/data/*.tmp-*
 src/data/face-index.json
 
 # Lusil Studio: machine-local settings (privacy zones, watch folders, backup), caches, models

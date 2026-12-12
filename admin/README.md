@@ -71,7 +71,7 @@ The people matcher:
 
 About a quarter of photos tagged with people have no detectable face (backs of heads, sunglasses, distance), which caps recall. Naming faces in Studio is the biggest remaining improvement.
 
-`src/data/face-index.json` holds face descriptors (biometric data): it's gitignored and stays on your machine. `face-labels.json` holds only the names and boxes you give faces, and is committed.
+`src/data/face-index.json` holds face descriptors (biometric data): it's gitignored and stays on your machine. `face-labels.json` holds only the names and boxes you give faces, and stays local by default. Names copied into photo metadata can still be published.
 
 ## Running with an Astro site
 
@@ -179,7 +179,7 @@ Edits are stored in the overrides file and must be spread over the entry by your
 
 ## Data and privacy
 
-- **Committed:** photo overrides, taxonomy, `studio.json` and `face-labels.json`. Face labels hold names and boxes only. `photos.json` is committed too unless your `.gitignore` excludes it, which is right for sites that rebuild it at build time.
+- **Committed:** photo overrides, taxonomy and `studio.json`. Review names and edits even for excluded images. `photos.json` is committed too unless your `.gitignore` excludes it, which is right for sites that rebuild it at build time.
 - **Never commit:** `face-index.json`, which holds 128-number face descriptors (biometric data), and the `localDir`.
 - **Network use:** map tiles, and place search unless `geocoder` is null. The optional one-time downloads above, only when asked. Publishing and backup use the destinations you configure.
 

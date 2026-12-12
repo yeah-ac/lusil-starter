@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          # Code only: the published photos (about 3 GB) aren't needed here.
+          # Code only: published photos aren't needed here.
           sparse-checkout: |
             /*
             !/public/small/
