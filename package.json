@@ -16,7 +16,7 @@
     "setup": "node tools/setup.mjs"
   },
   "dependencies": {
-    "@lusil/studio": "0.1.0",
+    "@lusil/studio": "0.1.1",
     "astro": "^7.4.13",
     "piexifjs": "^1.0.6"
   },
