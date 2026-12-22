@@ -20,5 +20,8 @@
     "astro": "^7.5.2",
     "piexifjs": "^1.0.6"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "overrides": {
+    "css-what": "8.1.0"
+  }
 }
