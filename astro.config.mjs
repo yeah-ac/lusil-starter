@@ -1,4 +1,4 @@
-import galleryStudio from './src/utils/studio-dev.mjs';
+import studio from '@lusil/studio/astro';
 import { fileURLToPath } from 'node:url';
 import { buildPublic } from './src/utils/build-public.mjs';
 import { defineConfig } from 'astro/config';
@@ -11,7 +11,7 @@ export default defineConfig({
   // Astro 7 defaults to 'jsx', which drops the spaces between inline elements on
   // separate lines (e.g. "2026 86 photos" -> "202686 photos"); keep the old rules.
   compressHTML: true,
-  integrations: [galleryStudio(), {
+  integrations: [studio(), {
     name: 'gallery-public-files',
     hooks: {
       'astro:build:done': ({ dir }) => buildPublic(fileURLToPath(new URL('.', import.meta.url)), dir, site),
